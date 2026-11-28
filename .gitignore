@@ -1,0 +1,30 @@
+# Python virtualenv
+backend/.venv/
+backend/__pycache__/
+backend/app/__pycache__/
+backend/tests/__pycache__/
+backend/.pytest_cache/
+backend/nafasfin.db
+backend/*.db
+**/__pycache__/
+**/*.pyc
+**/*.pyo
+
+# Next.js build output
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+
+# Environment variables
+.env
+.env.local
+.env.*.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+*.suo
+*.user
