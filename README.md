@@ -2,9 +2,7 @@
 
 > *Bikin dompet lebih lega, kelola keuangan tanpa sesak.*
 
-Dibuat berdasarkan proposal produk ICT **Kelompok 2 | IF701 | Informatika PJJ S1 — Universitas Siber Asia**.
-
-## Tiga Pilar Utama
+## Tiga Fungsi Utama
 1. **Daily Tracker (Pencatatan Keuangan)**: Dashboard ringkas finansial (status ruang napas anggaran, batas harian & bulanan, grafik tren 7 hari, kategori pengeluaran) serta form pencatatan pengeluaran harian.
 2. **Subscription Vault (Subscription Manager)**: Pencatatan layanan berlangganan rutin beserta countdown tanggal jatuh tempo dan **Kalkulator Akumulasi Biaya Subscription Tahunan** lengkap dengan simulasi penghematan ("audit bocor halus").
 3. **Receipt Scanner (OCR)**: Terintegrasi di form pengeluaran harian dengan metode **Upload File** (tidak membutuhkan izin kamera paksa). Foto struk diproses di memori untuk mengekstrak nama toko, daftar item, dan total belanja ke form yang dapat disunting pengguna sebelum disimpan, serta **tidak pernah disimpan ke database**.
