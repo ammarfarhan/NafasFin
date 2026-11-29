@@ -240,3 +240,40 @@ def test_expanded_billing_cycles(client: TestClient):
     )
     assert r2.status_code == 201
     assert r2.json()["annual_cost"] == 300000
+
+
+def test_ai_insights_config_and_missing_key(client: TestClient):
+    """AI config masks API key and analyze rejects cloud requests without a saved key."""
+    cfg0 = client.get("/api/insights/config").json()
+    assert cfg0["has_api_key"] is False
+    assert cfg0["api_key_masked"] == ""
+
+    no_key_resp = client.post("/api/insights/analyze", json={"focus": "general"})
+    assert no_key_resp.status_code == 400
+
+    saved = client.put(
+        "/api/insights/config",
+        json={
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "api_key": "sk-test-secret-9876",
+        },
+    )
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["has_api_key"] is True
+    assert body["api_key_masked"] == "sk-t••••9876"
+    assert "sk-test-secret-9876" not in str(body)
+
+    cleared = client.put(
+        "/api/insights/config",
+        json={
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "clear_api_key": True,
+        },
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["has_api_key"] is False

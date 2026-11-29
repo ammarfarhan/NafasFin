@@ -1,4 +1,7 @@
 import type {
+  AiConfig,
+  AiConfigUpdatePayload,
+  AiInsight,
   CategoryCreatePayload,
   CategoryItem,
   CategoryKind,
@@ -198,4 +201,20 @@ export const api = {
 
   deleteCategory: (id: number) =>
     request<void>(`/api/categories/${id}`, { method: "DELETE" }),
+
+  getAiConfig: () => request<AiConfig>("/api/insights/config"),
+
+  updateAiConfig: (payload: AiConfigUpdatePayload) =>
+    request<AiConfig>("/api/insights/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  analyzeInsights: (focus: string) =>
+    request<AiInsight>("/api/insights/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ focus }),
+    }),
 };

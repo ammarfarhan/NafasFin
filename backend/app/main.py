@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
+import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -14,6 +16,10 @@ from .auth import get_current_user_id
 from .database import ensure_default_categories, get_connection, init_db, reset_to_seed_data
 from .ocr_service import extract_receipt_from_bytes, generate_sample_receipt_png
 from .schemas import (
+    AiAnalyzeRequest,
+    AiConfigIn,
+    AiConfigOut,
+    AiInsightOut,
     BudgetSettingsIn,
     BudgetSettingsOut,
     CategoryCreate,
@@ -574,3 +580,228 @@ def delete_category(
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Category not found.")
     return Response(status_code=204)
+
+
+def _mask_api_key(raw: str) -> str:
+    if not raw:
+        return ""
+    if len(raw) <= 8:
+        return "••••"
+    return f"{raw[:4]}••••{raw[-4:]}"
+
+
+def _get_or_create_ai_config(conn, user_id: str):
+    row = conn.execute("SELECT * FROM ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+    if row is None:
+        conn.execute("INSERT INTO ai_settings (user_id) VALUES (?)", (user_id,))
+        row = conn.execute("SELECT * FROM ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+    return row
+
+
+@app.get("/api/insights/config", response_model=AiConfigOut)
+def get_ai_config(user_id: str = Depends(get_current_user_id)) -> AiConfigOut:
+    with get_connection() as conn:
+        row = _get_or_create_ai_config(conn, user_id)
+    api_key = row["api_key"] or ""
+    return AiConfigOut(
+        provider=row["provider"],
+        base_url=row["base_url"],
+        model=row["model"],
+        has_api_key=bool(api_key),
+        api_key_masked=_mask_api_key(api_key),
+        updated_at=row["updated_at"],
+    )
+
+
+@app.put("/api/insights/config", response_model=AiConfigOut)
+def update_ai_config(
+    payload: AiConfigIn,
+    user_id: str = Depends(get_current_user_id),
+) -> AiConfigOut:
+    with get_connection() as conn:
+        existing = _get_or_create_ai_config(conn, user_id)
+        if payload.clear_api_key:
+            next_key = ""
+        elif payload.api_key is not None and payload.api_key.strip():
+            next_key = payload.api_key.strip()
+        else:
+            next_key = existing["api_key"] or ""
+
+        conn.execute(
+            """
+            UPDATE ai_settings
+            SET provider = ?, base_url = ?, model = ?, api_key = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = ?
+            """,
+            (
+                payload.provider.strip(),
+                payload.base_url.strip().rstrip("/"),
+                payload.model.strip(),
+                next_key,
+                user_id,
+            ),
+        )
+        row = _get_or_create_ai_config(conn, user_id)
+
+    api_key = row["api_key"] or ""
+    return AiConfigOut(
+        provider=row["provider"],
+        base_url=row["base_url"],
+        model=row["model"],
+        has_api_key=bool(api_key),
+        api_key_masked=_mask_api_key(api_key),
+        updated_at=row["updated_at"],
+    )
+
+
+def _extract_json_block(text: str) -> dict | None:
+    cleaned = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, re.DOTALL)
+    if fence:
+        cleaned = fence.group(1)
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(cleaned[start : end + 1])
+                return parsed if isinstance(parsed, dict) else None
+            except Exception:
+                return None
+        return None
+
+
+@app.post("/api/insights/analyze", response_model=AiInsightOut)
+async def analyze_finances_with_ai(
+    payload: AiAnalyzeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> AiInsightOut:
+    with get_connection() as conn:
+        cfg = _get_or_create_ai_config(conn, user_id)
+
+    base_url = (cfg["base_url"] or "https://api.openai.com/v1").rstrip("/")
+    model = cfg["model"] or "gpt-4o-mini"
+    api_key = cfg["api_key"] or ""
+    is_local = "localhost" in base_url or "127.0.0.1" in base_url
+
+    if not api_key and not is_local:
+        raise HTTPException(
+            status_code=400,
+            detail="Please save your AI API key in the configuration panel before running an analysis.",
+        )
+
+    summary = get_dashboard_summary(user_id)
+    subs = list_subscriptions(user_id)
+    snapshot = {
+        "currency": "IDR",
+        "monthly_budget": summary.monthly_budget,
+        "daily_budget": summary.daily_budget,
+        "spent_today": summary.spent_today,
+        "spent_this_month": summary.spent_this_month,
+        "remaining_month": summary.remaining_month,
+        "month_usage_percent": summary.month_usage_percent,
+        "budget_health": summary.budget_health,
+        "active_subscriptions_count": subs.active_count,
+        "monthly_subscription_total": subs.monthly_equivalent_total,
+        "annual_subscription_total": subs.annual_total,
+        "category_breakdown": [c.model_dump() for c in summary.category_breakdown],
+        "subscriptions": [
+            {
+                "name": s.name,
+                "category": s.category,
+                "cost": s.cost,
+                "cycle": s.billing_cycle,
+                "annual_cost": s.annual_cost,
+                "active": s.active,
+            }
+            for s in subs.items[:15]
+        ],
+        "recent_expenses": [
+            {
+                "merchant": e.merchant,
+                "amount": e.amount,
+                "category": e.category,
+                "date": e.expense_date,
+            }
+            for e in summary.recent_expenses[:12]
+        ],
+    }
+
+    system_prompt = (
+        "You are a concise, practical personal finance analyst for NafasFin. "
+        "Respond strictly in valid JSON with keys: "
+        '"headline" (string, max 12 words), '
+        '"summary" (string, 2-3 sentences), '
+        '"findings" (array of 3-4 short strings citing exact IDR numbers from the data), '
+        '"recommendations" (array of 3 actionable short strings). '
+        "Write in natural English."
+    )
+    user_prompt = (
+        f"Analysis focus: {payload.focus.strip() or 'general'}.\n"
+        f"Financial snapshot:\n{json.dumps(snapshot, ensure_ascii=False)}"
+    )
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    endpoint = f"{base_url}/chat/completions"
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.4,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(endpoint, headers=headers, json=body)
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to reach AI provider ({base_url}): {exc}",
+        ) from exc
+
+    if resp.status_code >= 400:
+        detail_msg = resp.text[:300]
+        try:
+            err_json = resp.json()
+            detail_msg = err_json.get("error", {}).get("message") or detail_msg
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI provider error ({resp.status_code}): {detail_msg}",
+        )
+
+    try:
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Unexpected response format from AI provider.") from exc
+
+    parsed = _extract_json_block(content)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if parsed:
+        return AiInsightOut(
+            headline=str(parsed.get("headline") or "Financial Analysis Complete"),
+            summary=str(parsed.get("summary") or content[:400]),
+            findings=[str(x) for x in (parsed.get("findings") or [])][:5],
+            recommendations=[str(x) for x in (parsed.get("recommendations") or [])][:5],
+            model_used=model,
+            generated_at=now_iso,
+        )
+
+    return AiInsightOut(
+        headline="AI Financial Analysis",
+        summary=content.strip()[:600],
+        findings=[],
+        recommendations=[],
+        model_used=model,
+        generated_at=now_iso,
+    )

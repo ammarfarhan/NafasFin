@@ -125,3 +125,29 @@ export interface OcrExtractResponse {
   engine_used: string;
   privacy_notice: string;
 }
+
+export interface AiConfig {
+  provider: string;
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+  updated_at: string;
+}
+
+export interface AiConfigUpdatePayload {
+  provider: string;
+  base_url: string;
+  model: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+}
+
+export interface AiInsight {
+  headline: string;
+  summary: string;
+  findings: string[];
+  recommendations: string[];
+  model_used: string;
+  generated_at: string;
+}

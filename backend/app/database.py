@@ -128,6 +128,15 @@ def init_db(seed_if_empty: bool = True) -> None:
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
                 UNIQUE(user_id, kind, name)
             );
+
+            CREATE TABLE IF NOT EXISTS ai_settings (
+                user_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL DEFAULT 'openai',
+                base_url TEXT NOT NULL DEFAULT 'https://api.openai.com/v1',
+                model TEXT NOT NULL DEFAULT 'gpt-4o-mini',
+                api_key TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
         _ensure_user_id_column(conn, "expenses")

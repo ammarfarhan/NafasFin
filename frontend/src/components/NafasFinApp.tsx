@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Search,
   ShieldCheck,
+  Sparkles,
   Sun,
   Tags,
   Wind,
@@ -26,15 +27,17 @@ import type { CategoryItem, DashboardSummary, Expense, SubscriptionSummary } fro
 import { CategoriesView } from "./CategoriesView";
 import { DailyTrackerView } from "./DailyTrackerView";
 import { DashboardView } from "./DashboardView";
+import { InsightsView } from "./InsightsView";
 import { SubscriptionVaultView } from "./SubscriptionVaultView";
 
-type TabKey = "dashboard" | "tracker" | "subscriptions" | "categories";
+type TabKey = "dashboard" | "tracker" | "subscriptions" | "categories" | "insights";
 
 const TAB_META: Record<TabKey, { label: string; title: string }> = {
   dashboard: { label: "Dashboard", title: "Dashboard" },
   tracker: { label: "Daily Tracker & OCR", title: "Daily Tracker & OCR" },
   subscriptions: { label: "Subscription Vault", title: "Subscription Vault" },
   categories: { label: "Categories", title: "Categories" },
+  insights: { label: "AI Insights", title: "AI Insights" },
 };
 
 export function NafasFinApp() {
@@ -397,6 +400,25 @@ export function NafasFinApp() {
                 {!sidebarCollapsed && <span>Categories</span>}
               </button>
             </li>
+
+            <li>
+              <button
+                type="button"
+                onClick={() => handleTabChange("insights")}
+                aria-current={activeTab === "insights" ? "page" : undefined}
+                title="AI Insights"
+                className={`flex w-full items-center gap-3 rounded px-4 py-2.5 text-sm font-medium transition-colors ${
+                  sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
+                } ${
+                  activeTab === "insights"
+                    ? "bg-violet-50 text-violet-600 dark:bg-zinc-700/70 dark:text-white"
+                    : "text-slate-700 hover:text-violet-500 dark:text-gray-300 dark:hover:text-white"
+                }`}
+              >
+                <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed && <span>AI Insights</span>}
+              </button>
+            </li>
           </ul>
         </nav>
 
@@ -513,6 +535,7 @@ export function NafasFinApp() {
                   onNotify={notify}
                 />
               )}
+              {activeTab === "insights" && <InsightsView onNotify={notify} />}
             </>
           )}
         </main>
