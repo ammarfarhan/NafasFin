@@ -9,7 +9,8 @@ import sqlite3
 from fastapi.testclient import TestClient
 import pytest
 
-from app.database import init_db
+from app.auth import get_current_user_id
+from app.database import claim_legacy_data, init_db
 from app.main import app
 from app.ocr_service import generate_sample_receipt_png, parse_receipt_text
 
@@ -20,8 +21,10 @@ def client(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("NAFASFIN_DB_PATH", str(db_file))
     monkeypatch.setenv("NAFASFIN_SEED_DEMO", "0")
     init_db(seed_if_empty=False)
+    app.dependency_overrides[get_current_user_id] = lambda: "user-a"
     with TestClient(app) as test_client:
         yield test_client
+    app.dependency_overrides.clear()
 
 
 def test_scenario_1_expense_and_dashboard_update(client: TestClient):
@@ -123,3 +126,52 @@ def test_scenario_3_receipt_scanner_ocr_and_privacy(client: TestClient, tmp_path
     tables = [row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()]
     conn.close()
     assert "receipt_images" not in tables
+
+
+def test_auth_required_without_token(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Endpoint data harus menolak request tanpa JWT (401)."""
+    monkeypatch.setenv("NAFASFIN_DB_PATH", str(tmp_path / "auth.db"))
+    monkeypatch.setenv("NAFASFIN_SEED_DEMO", "0")
+    init_db(seed_if_empty=False)
+    app.dependency_overrides.clear()
+    with TestClient(app) as test_client:
+        assert test_client.get("/api/dashboard").status_code == 401
+        assert test_client.get("/api/expenses").status_code == 401
+        bad = test_client.get("/api/dashboard", headers={"Authorization": "Bearer bukan-jwt"})
+        assert bad.status_code == 401
+        assert test_client.get("/api/health").status_code == 200
+
+
+def test_data_isolated_per_user(client: TestClient):
+    """Data user A tidak terlihat dan tidak bisa diubah oleh user B."""
+    created = client.post(
+        "/api/expenses",
+        json={
+            "merchant": "Toko A",
+            "amount": 10000,
+            "category": "Belanja Harian",
+            "expense_date": date.today().isoformat(),
+        },
+    ).json()
+
+    app.dependency_overrides[get_current_user_id] = lambda: "user-b"
+    assert client.get("/api/expenses").json() == []
+    assert client.get("/api/dashboard").json()["spent_today"] == 0
+    assert client.delete(f"/api/expenses/{created['id']}").status_code == 404
+    assert client.put(f"/api/expenses/{created['id']}", json={"amount": 1}).status_code == 404
+
+    app.dependency_overrides[get_current_user_id] = lambda: "user-a"
+    assert len(client.get("/api/expenses").json()) == 1
+
+
+def test_legacy_data_claimed_by_first_user_only(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    """Data lama tanpa pemilik diberikan ke user pertama saja."""
+    monkeypatch.setenv("NAFASFIN_DB_PATH", str(tmp_path / "legacy.db"))
+    init_db(seed_if_empty=True)  # seed demo tanpa pemilik
+    claim_legacy_data("first-user")
+    claim_legacy_data("second-user")
+
+    conn = sqlite3.connect(str(tmp_path / "legacy.db"))
+    owners = {row[0] for row in conn.execute("SELECT DISTINCT user_id FROM expenses").fetchall()}
+    conn.close()
+    assert owners == {"first-user"}

@@ -6,6 +6,8 @@ backend/tests/__pycache__/
 backend/.pytest_cache/
 backend/nafasfin.db
 backend/*.db
+frontend/*.db
+frontend/*.db-journal
 **/__pycache__/
 **/*.pyc
 **/*.pyo
@@ -23,6 +25,9 @@ frontend/node_modules/
 # OS
 .DS_Store
 Thumbs.db
+
+# Raw uploaded template (already integrated into frontend/)
+Minia_TW_1.3.0/
 
 # Editor
 .vscode/

@@ -7,9 +7,10 @@ import os
 from contextlib import asynccontextmanager
 from datetime import date, timedelta
 
-from fastapi import FastAPI, File, HTTPException, Response, UploadFile
+from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
+from .auth import get_current_user_id
 from .database import get_connection, init_db, reset_to_seed_data
 from .ocr_service import extract_receipt_from_bytes, generate_sample_receipt_png
 from .schemas import (
@@ -107,50 +108,67 @@ def _row_to_subscription(row) -> SubscriptionOut:
     )
 
 
+def _get_or_create_settings(conn, user_id: str):
+    row = conn.execute(
+        "SELECT monthly_budget, daily_budget, updated_at FROM user_settings WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    if row is None:
+        conn.execute("INSERT INTO user_settings (user_id) VALUES (?)", (user_id,))
+        row = conn.execute(
+            "SELECT monthly_budget, daily_budget, updated_at FROM user_settings WHERE user_id = ?",
+            (user_id,),
+        ).fetchone()
+    return row
+
+
 @app.get("/api/health")
 def health_check() -> dict[str, str]:
     return {"status": "ok", "service": "NafasFin API"}
 
 
 @app.get("/api/settings", response_model=BudgetSettingsOut)
-def get_settings() -> BudgetSettingsOut:
+def get_settings(user_id: str = Depends(get_current_user_id)) -> BudgetSettingsOut:
     with get_connection() as conn:
-        row = conn.execute("SELECT monthly_budget, daily_budget, updated_at FROM settings WHERE id = 1").fetchone()
-    if row is None:
-        raise HTTPException(status_code=404, detail="Pengaturan anggaran tidak ditemukan")
+        row = _get_or_create_settings(conn, user_id)
     return BudgetSettingsOut(**dict(row))
 
 
 @app.put("/api/settings", response_model=BudgetSettingsOut)
-def update_settings(payload: BudgetSettingsIn) -> BudgetSettingsOut:
+def update_settings(
+    payload: BudgetSettingsIn, user_id: str = Depends(get_current_user_id)
+) -> BudgetSettingsOut:
     with get_connection() as conn:
+        _get_or_create_settings(conn, user_id)
         conn.execute(
             """
-            UPDATE settings
+            UPDATE user_settings
             SET monthly_budget = ?, daily_budget = ?, updated_at = CURRENT_TIMESTAMP
-            WHERE id = 1
+            WHERE user_id = ?
             """,
-            (payload.monthly_budget, payload.daily_budget),
+            (payload.monthly_budget, payload.daily_budget, user_id),
         )
-        row = conn.execute("SELECT monthly_budget, daily_budget, updated_at FROM settings WHERE id = 1").fetchone()
+        row = _get_or_create_settings(conn, user_id)
     return BudgetSettingsOut(**dict(row))
 
 
 @app.get("/api/dashboard", response_model=DashboardSummary)
-def get_dashboard_summary() -> DashboardSummary:
+def get_dashboard_summary(user_id: str = Depends(get_current_user_id)) -> DashboardSummary:
     today = date.today()
     month_prefix = today.strftime("%Y-%m")
 
     with get_connection() as conn:
-        settings = conn.execute("SELECT monthly_budget, daily_budget FROM settings WHERE id = 1").fetchone()
-        monthly_budget = settings["monthly_budget"] if settings else 3000000
-        daily_budget = settings["daily_budget"] if settings else 100000
+        settings = _get_or_create_settings(conn, user_id)
+        monthly_budget = settings["monthly_budget"]
+        daily_budget = settings["daily_budget"]
 
         expense_rows = conn.execute(
-            "SELECT * FROM expenses ORDER BY expense_date DESC, id DESC"
+            "SELECT * FROM expenses WHERE user_id = ? ORDER BY expense_date DESC, id DESC",
+            (user_id,),
         ).fetchall()
         sub_rows = conn.execute(
-            "SELECT * FROM subscriptions ORDER BY active DESC, next_due_date ASC, id DESC"
+            "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY active DESC, next_due_date ASC, id DESC",
+            (user_id,),
         ).fetchall()
 
     expenses = [_row_to_expense(r) for r in expense_rows]
@@ -226,9 +244,13 @@ def get_dashboard_summary() -> DashboardSummary:
 
 
 @app.get("/api/expenses", response_model=list[ExpenseOut])
-def list_expenses(category: str | None = None, search: str | None = None) -> list[ExpenseOut]:
-    query = "SELECT * FROM expenses WHERE 1=1"
-    params: list[str] = []
+def list_expenses(
+    category: str | None = None,
+    search: str | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> list[ExpenseOut]:
+    query = "SELECT * FROM expenses WHERE user_id = ?"
+    params: list[str] = [user_id]
     if category and category != "Semua":
         query += " AND category = ?"
         params.append(category)
@@ -244,15 +266,16 @@ def list_expenses(category: str | None = None, search: str | None = None) -> lis
 
 
 @app.post("/api/expenses", response_model=ExpenseOut, status_code=201)
-def create_expense(payload: ExpenseCreate) -> ExpenseOut:
+def create_expense(payload: ExpenseCreate, user_id: str = Depends(get_current_user_id)) -> ExpenseOut:
     items_json = json.dumps([item.model_dump() for item in payload.items])
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO expenses (merchant, amount, category, expense_date, notes, items_json, source)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO expenses (user_id, merchant, amount, category, expense_date, notes, items_json, source)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 payload.merchant.strip(),
                 payload.amount,
                 payload.category.strip(),
@@ -262,14 +285,20 @@ def create_expense(payload: ExpenseCreate) -> ExpenseOut:
                 payload.source,
             ),
         )
-        row = conn.execute("SELECT * FROM expenses WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM expenses WHERE id = ? AND user_id = ?", (cursor.lastrowid, user_id)
+        ).fetchone()
     return _row_to_expense(row)
 
 
 @app.put("/api/expenses/{expense_id}", response_model=ExpenseOut)
-def update_expense(expense_id: int, payload: ExpenseUpdate) -> ExpenseOut:
+def update_expense(
+    expense_id: int, payload: ExpenseUpdate, user_id: str = Depends(get_current_user_id)
+) -> ExpenseOut:
     with get_connection() as conn:
-        existing = conn.execute("SELECT * FROM expenses WHERE id = ?", (expense_id,)).fetchone()
+        existing = conn.execute(
+            "SELECT * FROM expenses WHERE id = ? AND user_id = ?", (expense_id, user_id)
+        ).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan")
 
@@ -288,28 +317,33 @@ def update_expense(expense_id: int, payload: ExpenseUpdate) -> ExpenseOut:
             """
             UPDATE expenses
             SET merchant = ?, amount = ?, category = ?, expense_date = ?, notes = ?, items_json = ?
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
             """,
-            (merchant, amount, category, expense_date, notes, items_json, expense_id),
+            (merchant, amount, category, expense_date, notes, items_json, expense_id, user_id),
         )
-        row = conn.execute("SELECT * FROM expenses WHERE id = ?", (expense_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM expenses WHERE id = ? AND user_id = ?", (expense_id, user_id)
+        ).fetchone()
     return _row_to_expense(row)
 
 
 @app.delete("/api/expenses/{expense_id}", status_code=204)
-def delete_expense(expense_id: int) -> Response:
+def delete_expense(expense_id: int, user_id: str = Depends(get_current_user_id)) -> Response:
     with get_connection() as conn:
-        cursor = conn.execute("DELETE FROM expenses WHERE id = ?", (expense_id,))
+        cursor = conn.execute(
+            "DELETE FROM expenses WHERE id = ? AND user_id = ?", (expense_id, user_id)
+        )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Transaksi tidak ditemukan")
     return Response(status_code=204)
 
 
 @app.get("/api/subscriptions", response_model=SubscriptionSummary)
-def list_subscriptions() -> SubscriptionSummary:
+def list_subscriptions(user_id: str = Depends(get_current_user_id)) -> SubscriptionSummary:
     with get_connection() as conn:
         rows = conn.execute(
-            "SELECT * FROM subscriptions ORDER BY active DESC, next_due_date ASC, id DESC"
+            "SELECT * FROM subscriptions WHERE user_id = ? ORDER BY active DESC, next_due_date ASC, id DESC",
+            (user_id,),
         ).fetchall()
     items = [_row_to_subscription(r) for r in rows]
     active_items = [item for item in items if item.active]
@@ -324,14 +358,17 @@ def list_subscriptions() -> SubscriptionSummary:
 
 
 @app.post("/api/subscriptions", response_model=SubscriptionOut, status_code=201)
-def create_subscription(payload: SubscriptionCreate) -> SubscriptionOut:
+def create_subscription(
+    payload: SubscriptionCreate, user_id: str = Depends(get_current_user_id)
+) -> SubscriptionOut:
     with get_connection() as conn:
         cursor = conn.execute(
             """
-            INSERT INTO subscriptions (name, category, cost, billing_cycle, next_due_date, active, notes)
-            VALUES (?, ?, ?, ?, ?, ?, ?)
+            INSERT INTO subscriptions (user_id, name, category, cost, billing_cycle, next_due_date, active, notes)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (
+                user_id,
                 payload.name.strip(),
                 payload.category.strip(),
                 payload.cost,
@@ -341,14 +378,20 @@ def create_subscription(payload: SubscriptionCreate) -> SubscriptionOut:
                 payload.notes.strip(),
             ),
         )
-        row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (cursor.lastrowid,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM subscriptions WHERE id = ? AND user_id = ?", (cursor.lastrowid, user_id)
+        ).fetchone()
     return _row_to_subscription(row)
 
 
 @app.put("/api/subscriptions/{sub_id}", response_model=SubscriptionOut)
-def update_subscription(sub_id: int, payload: SubscriptionUpdate) -> SubscriptionOut:
+def update_subscription(
+    sub_id: int, payload: SubscriptionUpdate, user_id: str = Depends(get_current_user_id)
+) -> SubscriptionOut:
     with get_connection() as conn:
-        existing = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (sub_id,)).fetchone()
+        existing = conn.execute(
+            "SELECT * FROM subscriptions WHERE id = ? AND user_id = ?", (sub_id, user_id)
+        ).fetchone()
         if existing is None:
             raise HTTPException(status_code=404, detail="Langganan tidak ditemukan")
 
@@ -364,25 +407,31 @@ def update_subscription(sub_id: int, payload: SubscriptionUpdate) -> Subscriptio
             """
             UPDATE subscriptions
             SET name = ?, category = ?, cost = ?, billing_cycle = ?, next_due_date = ?, active = ?, notes = ?
-            WHERE id = ?
+            WHERE id = ? AND user_id = ?
             """,
-            (name, category, cost, billing_cycle, next_due_date, active, notes, sub_id),
+            (name, category, cost, billing_cycle, next_due_date, active, notes, sub_id, user_id),
         )
-        row = conn.execute("SELECT * FROM subscriptions WHERE id = ?", (sub_id,)).fetchone()
+        row = conn.execute(
+            "SELECT * FROM subscriptions WHERE id = ? AND user_id = ?", (sub_id, user_id)
+        ).fetchone()
     return _row_to_subscription(row)
 
 
 @app.delete("/api/subscriptions/{sub_id}", status_code=204)
-def delete_subscription(sub_id: int) -> Response:
+def delete_subscription(sub_id: int, user_id: str = Depends(get_current_user_id)) -> Response:
     with get_connection() as conn:
-        cursor = conn.execute("DELETE FROM subscriptions WHERE id = ?", (sub_id,))
+        cursor = conn.execute(
+            "DELETE FROM subscriptions WHERE id = ? AND user_id = ?", (sub_id, user_id)
+        )
         if cursor.rowcount == 0:
             raise HTTPException(status_code=404, detail="Langganan tidak ditemukan")
     return Response(status_code=204)
 
 
 @app.post("/api/receipts/scan", response_model=OcrExtractResponse)
-async def scan_receipt(file: UploadFile = File(...)) -> OcrExtractResponse:
+async def scan_receipt(
+    file: UploadFile = File(...), _user_id: str = Depends(get_current_user_id)
+) -> OcrExtractResponse:
     """Process receipt upload in-memory via OCR without storing image to disk or database."""
     if not file.content_type or not file.content_type.startswith("image/"):
         raise HTTPException(status_code=400, detail="File harus berupa gambar struk (PNG, JPG, WEBP).")
@@ -400,7 +449,7 @@ async def scan_receipt(file: UploadFile = File(...)) -> OcrExtractResponse:
 
 
 @app.get("/api/receipts/sample")
-def get_sample_receipt() -> Response:
+def get_sample_receipt(_user_id: str = Depends(get_current_user_id)) -> Response:
     """Generate a sample Indonesian receipt PNG on the fly for OCR testing."""
     png_bytes = generate_sample_receipt_png()
     return Response(
@@ -411,7 +460,7 @@ def get_sample_receipt() -> Response:
 
 
 @app.post("/api/demo/reset", response_model=DashboardSummary)
-def reset_demo_data() -> DashboardSummary:
-    """Restore simulation dataset for testing and demonstration."""
-    reset_to_seed_data()
-    return get_dashboard_summary()
+def reset_demo_data(user_id: str = Depends(get_current_user_id)) -> DashboardSummary:
+    """Restore simulation dataset for the current user only."""
+    reset_to_seed_data(user_id)
+    return get_dashboard_summary(user_id)

@@ -3,14 +3,24 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   CalendarClock,
+  ChevronRight,
   Info,
   LayoutDashboard,
   Loader2,
+  LogOut,
+  Menu,
+  Moon,
   Receipt,
   RefreshCw,
+  Search,
+  ShieldCheck,
+  Sun,
   Wind,
+  X,
 } from "lucide-react";
-import { api } from "@/lib/api";
+import { useRouter } from "next/navigation";
+import { api, clearAuthToken } from "@/lib/api";
+import { authClient } from "@/lib/auth-client";
 import type { DashboardSummary, Expense, SubscriptionSummary } from "@/types/nafasfin";
 import { DailyTrackerView } from "./DailyTrackerView";
 import { DashboardView } from "./DashboardView";
@@ -18,7 +28,15 @@ import { SubscriptionVaultView } from "./SubscriptionVaultView";
 
 type TabKey = "dashboard" | "tracker" | "subscriptions";
 
+const TAB_META: Record<TabKey, { label: string; title: string }> = {
+  dashboard: { label: "Dashboard", title: "Dashboard" },
+  tracker: { label: "Daily Tracker & OCR", title: "Daily Tracker & OCR" },
+  subscriptions: { label: "Subscription Vault", title: "Subscription Vault" },
+};
+
 export function NafasFinApp() {
+  const router = useRouter();
+  const { data: session } = authClient.useSession();
   const [activeTab, setActiveTab] = useState<TabKey>("dashboard");
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
@@ -27,8 +45,31 @@ export function NafasFinApp() {
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
 
+  // Minia layout states
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [darkMode, setDarkMode] = useState(false);
+  const [quickSearch, setQuickSearch] = useState("");
+
+  useEffect(() => {
+    const savedTheme = window.localStorage.getItem("nafasfin-theme");
+    const isDark = savedTheme === "dark";
+    setDarkMode(isDark);
+    document.documentElement.classList.toggle("dark", isDark);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      document.documentElement.classList.toggle("dark", next);
+      window.localStorage.setItem("nafasfin-theme", next ? "dark" : "light");
+      return next;
+    });
+  }, []);
+
   const handleTabChange = useCallback((tab: TabKey) => {
     setActiveTab(tab);
+    setMobileMenuOpen(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -77,6 +118,13 @@ export function NafasFinApp() {
     notify("Transaksi dihapus dan dashboard diperbarui.");
   }
 
+  async function handleLogout() {
+    await authClient.signOut();
+    clearAuthToken();
+    router.replace("/login");
+    router.refresh();
+  }
+
   async function handleResetDemo() {
     setLoading(true);
     try {
@@ -89,94 +137,260 @@ export function NafasFinApp() {
     }
   }
 
+  function handleQuickSearch(e: React.FormEvent) {
+    e.preventDefault();
+    handleTabChange("tracker");
+  }
+
+  const userName = session?.user?.name || session?.user?.email || "Pengguna";
+  const userInitial = userName.charAt(0).toUpperCase();
+
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Sticky Top Header */}
-      <header className="sticky top-0 z-30 border-b border-emerald-100 bg-white/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-3.5 sm:px-6 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-3">
-              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-gradient-to-br from-emerald-500 to-teal-600 text-white shadow-sm">
-                <Wind className="h-5 w-5" />
+    <div className="min-h-screen bg-white text-slate-800 dark:bg-zinc-700 dark:text-gray-100">
+      <a
+        href="#konten"
+        className="sr-only z-50 rounded bg-violet-500 px-3 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
+      >
+        Lewati ke konten utama
+      </a>
+
+      {/* ========== Topbar (Minia style) ========== */}
+      <header className="fixed left-0 right-0 top-0 z-30 flex h-[70px] items-center bg-white dark:bg-zinc-800">
+        {/* Brand Box */}
+        <div
+          className={`flex h-[70px] shrink-0 items-center justify-between border-b border-r border-[#e9e9ef] bg-[#fbfaff] px-4 transition-all duration-200 dark:border-zinc-700 dark:bg-zinc-800 ${
+            sidebarCollapsed ? "lg:w-[70px] lg:justify-center lg:px-2" : "lg:w-[250px] lg:px-6"
+          }`}
+        >
+          <button
+            type="button"
+            onClick={() => handleTabChange("dashboard")}
+            className="flex items-center gap-2.5 text-left"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-violet-500 text-white shadow-sm shadow-violet-200 dark:shadow-none">
+              <Wind className="h-4 w-4" aria-hidden="true" />
+            </span>
+            {!sidebarCollapsed && (
+              <span className="hidden text-lg font-bold tracking-tight text-slate-800 dark:text-white lg:inline">
+                Nafas<span className="text-violet-500">Fin</span>
+              </span>
+            )}
+          </button>
+        </div>
+
+        {/* Topbar Main Bar */}
+        <div className="flex h-[70px] flex-1 items-center justify-between border-b border-[#e9e9ef] px-4 dark:border-zinc-600 sm:px-6">
+          <div className="flex items-center gap-3">
+            {/* Desktop sidebar toggle */}
+            <button
+              type="button"
+              onClick={() => setSidebarCollapsed((v) => !v)}
+              aria-label={sidebarCollapsed ? "Perlebar sidebar" : "Perkecil sidebar"}
+              className="hidden h-10 w-10 items-center justify-center rounded text-slate-700 transition hover:bg-slate-100 dark:text-gray-200 dark:hover:bg-zinc-700 lg:inline-flex"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+
+            {/* Mobile drawer toggle */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((v) => !v)}
+              aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+              className="inline-flex h-10 w-10 items-center justify-center rounded text-slate-700 transition hover:bg-slate-100 dark:text-gray-200 dark:hover:bg-zinc-700 lg:hidden"
+            >
+              {mobileMenuOpen ? (
+                <X className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Menu className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
+
+            {/* Minia Search Box */}
+            <form onSubmit={handleQuickSearch} className="hidden xl:block">
+              <div className="relative">
+                <input
+                  type="text"
+                  value={quickSearch}
+                  onChange={(e) => setQuickSearch(e.target.value)}
+                  placeholder="Cari transaksi..."
+                  aria-label="Cari transaksi"
+                  className="h-[38px] w-56 rounded border-0 bg-[#f8f9fa] pl-4 pr-11 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-violet-500/40 dark:bg-[#363a38] dark:text-gray-100 dark:placeholder:text-gray-300"
+                />
+                <button
+                  type="submit"
+                  aria-label="Cari di Daily Tracker"
+                  className="absolute right-1 top-1 flex h-[30px] w-8 items-center justify-center rounded bg-violet-500 text-white shadow-sm shadow-violet-200 transition hover:bg-violet-600 dark:shadow-none"
+                >
+                  <Search className="h-3.5 w-3.5" aria-hidden="true" />
+                </button>
               </div>
-              <div>
-                <h1 className="text-lg font-extrabold tracking-tight text-slate-900">
-                  Nafas<span className="text-emerald-600">Fin</span>
-                </h1>
-                <p className="text-xs text-slate-500">
-                  Bikin dompet lebih lega, kelola keuangan tanpa sesak.
-                </p>
-              </div>
-            </div>
+            </form>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            {/* Pillar Navigation Tabs */}
-            <nav className="flex flex-wrap gap-1.5 rounded-2xl bg-slate-100 p-1">
-              <button
-                type="button"
-                onClick={() => handleTabChange("dashboard")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  activeTab === "dashboard"
-                    ? "bg-white text-emerald-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <LayoutDashboard className="h-4 w-4" />
-                Dashboard
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabChange("tracker")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  activeTab === "tracker"
-                    ? "bg-white text-emerald-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <Receipt className="h-4 w-4" />
-                Daily Tracker &amp; OCR
-              </button>
-              <button
-                type="button"
-                onClick={() => handleTabChange("subscriptions")}
-                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold transition ${
-                  activeTab === "subscriptions"
-                    ? "bg-white text-emerald-700 shadow-sm"
-                    : "text-slate-600 hover:text-slate-900"
-                }`}
-              >
-                <CalendarClock className="h-4 w-4" />
-                Subscription Vault
-                {subscriptions && subscriptions.due_soon_count > 0 && (
-                  <span className="rounded-full bg-amber-100 px-1.5 py-0.5 text-[10px] font-bold text-amber-800">
-                    {subscriptions.due_soon_count}
-                  </span>
-                )}
-              </button>
-            </nav>
+          {/* Right Controls */}
+          <div className="flex items-center gap-2 sm:gap-3">
+            {/* Dark/Light Toggle */}
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={darkMode ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
+              title={darkMode ? "Mode Terang" : "Mode Gelap"}
+              className="inline-flex h-10 w-10 items-center justify-center rounded text-slate-600 transition hover:bg-slate-100 dark:text-gray-100 dark:hover:bg-zinc-700"
+            >
+              {darkMode ? (
+                <Sun className="h-5 w-5" aria-hidden="true" />
+              ) : (
+                <Moon className="h-5 w-5" aria-hidden="true" />
+              )}
+            </button>
 
+            {/* Reset Data Simulasi */}
             <button
               type="button"
               onClick={handleResetDemo}
               title="Pulihkan data simulasi awal"
-              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-600 transition hover:bg-slate-50"
+              className="minia-btn-secondary px-2.5 py-1.5 text-xs sm:px-3"
             >
-              <RefreshCw className="h-3.5 w-3.5" />
-              Data Simulasi
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Data Simulasi</span>
             </button>
+
+            {/* User Profile Pill (Minia bg-gray-50/50 border-x) */}
+            <div className="flex items-center gap-2.5 border-l border-[#e9e9ef] pl-3 dark:border-zinc-600">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-500 text-xs font-semibold text-white">
+                {userInitial}
+              </div>
+              <span className="hidden max-w-[9rem] truncate text-sm font-medium text-slate-700 dark:text-gray-100 md:inline">
+                {userName}
+              </span>
+              <button
+                type="button"
+                onClick={handleLogout}
+                title="Keluar"
+                aria-label="Keluar dari akun"
+                className="inline-flex h-9 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-600 dark:text-gray-200 dark:hover:bg-red-500/10 dark:hover:text-red-400"
+              >
+                <LogOut className="h-4 w-4" aria-hidden="true" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            </div>
           </div>
         </div>
       </header>
 
+      {/* Mobile Backdrop */}
+      {mobileMenuOpen && (
+        <div
+          className="fixed inset-0 z-20 bg-slate-900/40 lg:hidden"
+          onClick={() => setMobileMenuOpen(false)}
+          aria-hidden="true"
+        />
+      )}
+
+      {/* ========== Left Sidebar (Minia vertical-menu) ========== */}
+      <aside
+        aria-label="Navigasi utama"
+        className={`fixed bottom-0 left-0 top-[70px] z-20 flex flex-col justify-between border-r border-[#e9e9ef] bg-[#fbfaff] transition-all duration-200 dark:border-zinc-700 dark:bg-zinc-800 ${
+          sidebarCollapsed ? "lg:w-[70px]" : "lg:w-[250px]"
+        } ${mobileMenuOpen ? "w-[250px] translate-x-0" : "-translate-x-full lg:translate-x-0"}`}
+      >
+        <nav className="overflow-y-auto px-2 py-4">
+          {!sidebarCollapsed && (
+            <p className="px-4 pb-2 pt-1 text-xs font-semibold uppercase tracking-wider text-slate-400 dark:text-gray-400">
+              Menu
+            </p>
+          )}
+          <ul className="space-y-1">
+            <li>
+              <button
+                type="button"
+                onClick={() => handleTabChange("dashboard")}
+                aria-current={activeTab === "dashboard" ? "page" : undefined}
+                title="Dashboard"
+                className={`flex w-full items-center gap-3 rounded px-4 py-2.5 text-sm font-medium transition-colors ${
+                  sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
+                } ${
+                  activeTab === "dashboard"
+                    ? "bg-violet-50 text-violet-600 dark:bg-zinc-700/70 dark:text-white"
+                    : "text-slate-700 hover:text-violet-500 dark:text-gray-300 dark:hover:text-white"
+                }`}
+              >
+                <LayoutDashboard className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed && <span>Dashboard</span>}
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
+                onClick={() => handleTabChange("tracker")}
+                aria-current={activeTab === "tracker" ? "page" : undefined}
+                title="Daily Tracker & OCR"
+                className={`flex w-full items-center gap-3 rounded px-4 py-2.5 text-sm font-medium transition-colors ${
+                  sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
+                } ${
+                  activeTab === "tracker"
+                    ? "bg-violet-50 text-violet-600 dark:bg-zinc-700/70 dark:text-white"
+                    : "text-slate-700 hover:text-violet-500 dark:text-gray-300 dark:hover:text-white"
+                }`}
+              >
+                <Receipt className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed && <span>Daily Tracker &amp; OCR</span>}
+              </button>
+            </li>
+
+            <li>
+              <button
+                type="button"
+                onClick={() => handleTabChange("subscriptions")}
+                aria-current={activeTab === "subscriptions" ? "page" : undefined}
+                title="Subscription Vault"
+                className={`flex w-full items-center justify-between rounded px-4 py-2.5 text-sm font-medium transition-colors ${
+                  sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
+                } ${
+                  activeTab === "subscriptions"
+                    ? "bg-violet-50 text-violet-600 dark:bg-zinc-700/70 dark:text-white"
+                    : "text-slate-700 hover:text-violet-500 dark:text-gray-300 dark:hover:text-white"
+                }`}
+              >
+                <span className="flex items-center gap-3">
+                  <CalendarClock className="h-4 w-4 shrink-0" aria-hidden="true" />
+                  {!sidebarCollapsed && <span>Subscription Vault</span>}
+                </span>
+                {!sidebarCollapsed && subscriptions && subscriptions.due_soon_count > 0 && (
+                  <span className="rounded-full bg-red-50 px-2 py-0.5 text-xs font-semibold text-red-500 dark:bg-red-500/20 dark:text-red-300">
+                    {subscriptions.due_soon_count}
+                  </span>
+                )}
+              </button>
+            </li>
+          </ul>
+        </nav>
+
+        {/* Minia Sidebar Info Card */}
+        {!sidebarCollapsed && (
+          <div className="m-4 hidden rounded bg-violet-50/70 p-4 text-center dark:bg-zinc-700/50 lg:block">
+            <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-full bg-violet-500/15 text-violet-500 dark:text-violet-300">
+              <ShieldCheck className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h5 className="text-sm font-semibold text-violet-600 dark:text-violet-300">
+              Privasi Struk Aman
+            </h5>
+            <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-gray-300">
+              Foto struk OCR diproses di memori dan tidak pernah disimpan ke database.
+            </p>
+          </div>
+        )}
+      </aside>
+
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm" role="status" aria-live="polite">
           <div
-            className={`rounded-2xl border px-4 py-3 text-sm font-medium shadow-lg ${
+            className={`rounded border px-4 py-3 text-sm font-medium shadow-lg ${
               toast.tone === "error"
-                ? "border-rose-200 bg-rose-50 text-rose-900"
-                : "border-emerald-200 bg-emerald-900 text-white"
+                ? "border-red-200 bg-red-50 text-red-800 dark:border-red-500/30 dark:bg-zinc-800 dark:text-red-300"
+                : "border-green-200 bg-green-600 text-white dark:border-green-500/30"
             }`}
           >
             {toast.message}
@@ -184,72 +398,97 @@ export function NafasFinApp() {
         </div>
       )}
 
-      {/* Main Content */}
-      <main className="mx-auto w-full max-w-7xl flex-1 px-4 py-6 sm:px-6">
-        {loading && !dashboard ? (
-          <div className="flex flex-col items-center justify-center gap-3 py-24 text-slate-500">
-            <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-            <p className="text-sm font-medium">Memuat data kesadaran finansial NafasFin...</p>
+      {/* ========== Main Content (Minia main-content + page-content) ========== */}
+      <div
+        className={`flex min-h-screen flex-col pt-[70px] transition-all duration-200 ${
+          sidebarCollapsed ? "lg:ml-[70px]" : "lg:ml-[250px]"
+        }`}
+      >
+        <main id="konten" className="flex-1 px-4 py-6 sm:px-6">
+          {/* Minia Page Title & Breadcrumb */}
+          <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+            <h1 className="text-lg font-semibold text-slate-800 dark:text-gray-100">
+              {TAB_META[activeTab].title}
+            </h1>
+            <nav aria-label="Breadcrumb" className="flex items-center gap-1.5 text-sm">
+              <button
+                type="button"
+                onClick={() => handleTabChange("dashboard")}
+                className="text-slate-700 hover:text-violet-500 dark:text-gray-200"
+              >
+                NafasFin
+              </button>
+              <ChevronRight className="h-3.5 w-3.5 text-slate-400" aria-hidden="true" />
+              <span className="font-medium text-slate-500 dark:text-gray-300">
+                {TAB_META[activeTab].label}
+              </span>
+            </nav>
           </div>
-        ) : error ? (
-          <div className="rounded-2xl border border-rose-200 bg-rose-50 p-6 text-rose-900">
-            <h2 className="text-base font-bold">Gagal Terhubung ke Backend</h2>
-            <p className="mt-1 text-sm">{error}</p>
-            <button
-              type="button"
-              onClick={() => {
-                setLoading(true);
-                void loadAllData();
-              }}
-              className="mt-4 rounded-xl bg-rose-600 px-4 py-2 text-xs font-semibold text-white hover:bg-rose-700"
-            >
-              Coba Lagi
-            </button>
-          </div>
-        ) : (
-          <>
-            {activeTab === "dashboard" && dashboard && (
-              <DashboardView
-                data={dashboard}
-                onUpdateBudget={handleUpdateBudget}
-                onNavigate={handleTabChange}
-              />
-            )}
-            {activeTab === "tracker" && (
-              <DailyTrackerView
-                expenses={expenses}
-                onExpenseCreated={loadAllData}
-                onExpenseDeleted={handleDeleteExpense}
-                onNotify={notify}
-              />
-            )}
-            {activeTab === "subscriptions" && subscriptions && (
-              <SubscriptionVaultView
-                summary={subscriptions}
-                onRefresh={loadAllData}
-                onNotify={notify}
-              />
-            )}
-          </>
-        )}
-      </main>
 
-      {/* Footer: Ethics Disclaimer & Team Info (Proposal Section A, B, I) */}
-      <footer className="mt-10 border-t border-slate-200 bg-white py-6">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 text-xs text-slate-500 sm:px-6 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-start gap-2">
-            <Info className="mt-0.5 h-4 w-4 shrink-0 text-teal-600" />
-            <p>
-              Hasil ekstraksi OCR maupun ringkasan analisis merupakan alat bantu pencatatan yang
-              wajib diverifikasi pengguna, bukan saran keuangan profesional. Foto struk tidak
-              disimpan ke database.
+          {loading && !dashboard ? (
+            <div className="flex flex-col items-center justify-center gap-3 py-24 text-slate-500 dark:text-gray-300">
+              <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
+              <p className="text-sm font-medium">Memuat data kesadaran finansial NafasFin...</p>
+            </div>
+          ) : error ? (
+            <div className="minia-card border-red-200 bg-red-50 p-6 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
+              <h2 className="text-base font-bold">Gagal Terhubung ke Backend</h2>
+              <p className="mt-1 text-sm">{error}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoading(true);
+                  void loadAllData();
+                }}
+                className="mt-4 rounded bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          ) : (
+            <>
+              {activeTab === "dashboard" && dashboard && (
+                <DashboardView
+                  data={dashboard}
+                  onUpdateBudget={handleUpdateBudget}
+                  onNavigate={handleTabChange}
+                />
+              )}
+              {activeTab === "tracker" && (
+                <DailyTrackerView
+                  expenses={expenses}
+                  onExpenseCreated={loadAllData}
+                  onExpenseDeleted={handleDeleteExpense}
+                  onNotify={notify}
+                />
+              )}
+              {activeTab === "subscriptions" && subscriptions && (
+                <SubscriptionVaultView
+                  summary={subscriptions}
+                  onRefresh={loadAllData}
+                  onNotify={notify}
+                />
+              )}
+            </>
+          )}
+        </main>
+
+        {/* Minia Footer */}
+        <footer className="border-t border-[#e9e9ef] bg-white px-4 py-4 dark:border-zinc-600 dark:bg-zinc-800 sm:px-6">
+          <div className="flex flex-col gap-2 text-xs text-slate-500 dark:text-gray-300 md:flex-row md:items-center md:justify-between">
+            <div className="flex items-start gap-2">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" aria-hidden="true" />
+              <p>
+                Hasil ekstraksi OCR maupun ringkasan analisis merupakan alat bantu pencatatan yang
+                wajib diverifikasi pengguna, bukan saran keuangan profesional.
+              </p>
+            </div>
+            <p className="shrink-0 font-medium text-slate-600 dark:text-gray-200">
+              © {new Date().getFullYear()} NafasFin • Kelompok 2 IF701
             </p>
           </div>
-          <p className="shrink-0 font-medium text-slate-600">
-            Kelompok 2 • IF701 • Informatika PJJ S1 — Universitas Siber Asia
-          </p>
-        </div>
-      </footer>
+        </footer>
+      </div>
     </div>
   );
 }

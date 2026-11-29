@@ -4,15 +4,118 @@
 
 :root {
   color-scheme: light;
+  --tw-sidebar-width: 250px;
+  --tw-sidebar-bg: #fbfaff;
 }
 
-body {
-  background-color: #f4faf7;
-  color: #0f172a;
+html.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid #5156be;
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .minia-card {
+    @apply rounded-[0.35rem] border border-[#e9e9ef] bg-white shadow-none dark:border-zinc-600 dark:bg-zinc-800;
+  }
+
+  .minia-card-body {
+    @apply p-5;
+  }
+
+  .minia-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-[0.3rem] border border-violet-500 bg-violet-500 px-3.5 py-2 text-sm font-medium text-white shadow-sm shadow-violet-200 transition-colors hover:bg-violet-600 focus:ring-2 focus:ring-violet-500/30 disabled:cursor-not-allowed disabled:opacity-60 dark:shadow-none;
+  }
+
+  .minia-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-[0.3rem] border border-[#e9e9ef] bg-white px-3.5 py-2 text-sm font-medium text-slate-700 transition-colors hover:bg-slate-50 dark:border-zinc-600 dark:bg-zinc-700 dark:text-gray-100 dark:hover:bg-zinc-600;
+  }
 }
 
 @layer utilities {
   .tabular-nums {
     font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Minia Auth Floating Bubbles */
+.bg-bubbles li {
+  animation: minia-square 20s linear infinite;
+  bottom: -80px;
+}
+.bg-bubbles li:nth-child(2) {
+  animation-duration: 17s;
+  animation-delay: 2s;
+}
+.bg-bubbles li:nth-child(3) {
+  animation-duration: 20s;
+  animation-delay: 4s;
+}
+.bg-bubbles li:nth-child(4) {
+  animation-duration: 22s;
+}
+.bg-bubbles li:nth-child(6) {
+  animation-duration: 20s;
+  animation-delay: 3s;
+}
+.bg-bubbles li:nth-child(7) {
+  animation-duration: 20s;
+  animation-delay: 7s;
+}
+.bg-bubbles li:nth-child(8) {
+  animation-duration: 35s;
+  animation-delay: 5s;
+}
+.bg-bubbles li:nth-child(9) {
+  animation-duration: 30s;
+  animation-delay: 2s;
+}
+.bg-bubbles li:nth-child(10) {
+  animation-duration: 20s;
+  animation-delay: 11s;
+}
+
+@keyframes minia-square {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  100% {
+    transform: translateY(-1000px) rotate(600deg);
+  }
+}
+
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-fade-up {
+  animation: fade-up 0.3s ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
