@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
   async rewrites() {
     return [
       {
-        source: "/api/:path*",
+        // /api/auth/* ditangani Better Auth (Next.js); sisanya diteruskan ke FastAPI
+        source: "/api/:path((?!auth(?:/|$)).*)",
         destination: `${backendUrl}/api/:path*`,
       },
     ];

@@ -32,11 +32,19 @@ def get_connection() -> Iterator[sqlite3.Connection]:
         conn.close()
 
 
+def _ensure_user_id_column(conn: sqlite3.Connection, table: str) -> None:
+    """Migrasi ringan: tambahkan kolom user_id pada database lama (single-user)."""
+    columns = [row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()]
+    if "user_id" not in columns:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN user_id TEXT")
+
+
 def init_db(seed_if_empty: bool = True) -> None:
     """Create tables if they do not exist and optionally seed sample data."""
     with get_connection() as conn:
         conn.executescript(
             """
+            -- Tabel lama (single-user); dipertahankan sebagai sumber migrasi ke user pertama
             CREATE TABLE IF NOT EXISTS settings (
                 id INTEGER PRIMARY KEY CHECK (id = 1),
                 monthly_budget INTEGER NOT NULL DEFAULT 3000000,
@@ -44,8 +52,21 @@ def init_db(seed_if_empty: bool = True) -> None:
                 updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
 
+            CREATE TABLE IF NOT EXISTS user_settings (
+                user_id TEXT PRIMARY KEY,
+                monthly_budget INTEGER NOT NULL DEFAULT 3000000,
+                daily_budget INTEGER NOT NULL DEFAULT 100000,
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
+
+            CREATE TABLE IF NOT EXISTS meta (
+                key TEXT PRIMARY KEY,
+                value TEXT NOT NULL
+            );
+
             CREATE TABLE IF NOT EXISTS expenses (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT,
                 merchant TEXT NOT NULL,
                 amount INTEGER NOT NULL CHECK (amount >= 0),
                 category TEXT NOT NULL,
@@ -58,6 +79,7 @@ def init_db(seed_if_empty: bool = True) -> None:
 
             CREATE TABLE IF NOT EXISTS subscriptions (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT,
                 name TEXT NOT NULL,
                 category TEXT NOT NULL,
                 cost INTEGER NOT NULL CHECK (cost >= 0),
@@ -69,6 +91,10 @@ def init_db(seed_if_empty: bool = True) -> None:
             );
             """
         )
+        _ensure_user_id_column(conn, "expenses")
+        _ensure_user_id_column(conn, "subscriptions")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user ON expenses(user_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id)")
 
         settings_row = conn.execute("SELECT id FROM settings WHERE id = 1").fetchone()
         if settings_row is None:
@@ -81,21 +107,50 @@ def init_db(seed_if_empty: bool = True) -> None:
             exp_count = conn.execute("SELECT COUNT(*) AS c FROM expenses").fetchone()["c"]
             sub_count = conn.execute("SELECT COUNT(*) AS c FROM subscriptions").fetchone()["c"]
             if exp_count == 0 and sub_count == 0:
-                _insert_seed_data(conn)
+                # Data demo awal tanpa pemilik; akan diklaim oleh user pertama yang mendaftar
+                _insert_seed_data(conn, None)
 
 
-def reset_to_seed_data() -> None:
-    """Clear expenses and subscriptions and restore simulation dataset."""
+def claim_legacy_data(user_id: str) -> None:
+    """Berikan data lama (tanpa pemilik) ke user pertama yang terautentikasi. Hanya sekali."""
     with get_connection() as conn:
-        conn.execute("DELETE FROM expenses")
-        conn.execute("DELETE FROM subscriptions")
+        claimed = conn.execute("SELECT value FROM meta WHERE key = 'legacy_claimed'").fetchone()
+        if claimed is not None:
+            return
+        conn.execute("UPDATE expenses SET user_id = ? WHERE user_id IS NULL", (user_id,))
+        conn.execute("UPDATE subscriptions SET user_id = ? WHERE user_id IS NULL", (user_id,))
+        legacy = conn.execute(
+            "SELECT monthly_budget, daily_budget FROM settings WHERE id = 1"
+        ).fetchone()
+        if legacy is not None:
+            conn.execute(
+                """
+                INSERT OR IGNORE INTO user_settings (user_id, monthly_budget, daily_budget)
+                VALUES (?, ?, ?)
+                """,
+                (user_id, legacy["monthly_budget"], legacy["daily_budget"]),
+            )
+        conn.execute("INSERT INTO meta (key, value) VALUES ('legacy_claimed', ?)", (user_id,))
+
+
+def reset_to_seed_data(user_id: str) -> None:
+    """Hapus data milik user dan pulihkan dataset simulasi."""
+    with get_connection() as conn:
+        conn.execute("DELETE FROM expenses WHERE user_id = ?", (user_id,))
+        conn.execute("DELETE FROM subscriptions WHERE user_id = ?", (user_id,))
         conn.execute(
-            "UPDATE settings SET monthly_budget = 3000000, daily_budget = 100000, updated_at = CURRENT_TIMESTAMP WHERE id = 1"
+            """
+            INSERT INTO user_settings (user_id, monthly_budget, daily_budget)
+            VALUES (?, 3000000, 100000)
+            ON CONFLICT(user_id) DO UPDATE SET
+                monthly_budget = 3000000, daily_budget = 100000, updated_at = CURRENT_TIMESTAMP
+            """,
+            (user_id,),
         )
-        _insert_seed_data(conn)
+        _insert_seed_data(conn, user_id)
 
 
-def _insert_seed_data(conn: sqlite3.Connection) -> None:
+def _insert_seed_data(conn: sqlite3.Connection, user_id: str | None) -> None:
     """Insert realistic Indonesian Gen Z / student simulation records."""
     today = date.today()
     sample_expenses = [
@@ -156,10 +211,10 @@ def _insert_seed_data(conn: sqlite3.Connection) -> None:
     ]
     conn.executemany(
         """
-        INSERT INTO expenses (merchant, amount, category, expense_date, notes, items_json, source)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO expenses (user_id, merchant, amount, category, expense_date, notes, items_json, source)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        sample_expenses,
+        [(user_id, *row) for row in sample_expenses],
     )
 
     sample_subscriptions = [
@@ -211,8 +266,8 @@ def _insert_seed_data(conn: sqlite3.Connection) -> None:
     ]
     conn.executemany(
         """
-        INSERT INTO subscriptions (name, category, cost, billing_cycle, next_due_date, active, notes)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO subscriptions (user_id, name, category, cost, billing_cycle, next_due_date, active, notes)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
         """,
-        sample_subscriptions,
+        [(user_id, *row) for row in sample_subscriptions],
     )

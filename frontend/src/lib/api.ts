@@ -8,11 +8,60 @@ import type {
   SubscriptionSummary,
 } from "@/types/nafasfin";
 
+import { authClient } from "@/lib/auth-client";
+
+let cachedToken: { value: string; expiresAt: number } | null = null;
+
+/** Ambil JWT Better Auth (di-cache sebentar) untuk dikirim ke FastAPI. */
+let pendingToken: Promise<string | null> | null = null;
+
+async function getAuthToken(forceRefresh = false): Promise<string | null> {
+  if (!forceRefresh && cachedToken && cachedToken.expiresAt > Date.now()) {
+    return cachedToken.value;
+  }
+  // Gabungkan permintaan token yang bersamaan (mis. 3 fetch paralel saat load awal)
+  if (!pendingToken) {
+    pendingToken = (async () => {
+      try {
+        const { data } = await authClient.token();
+        if (!data?.token) {
+          cachedToken = null;
+          return null;
+        }
+        cachedToken = { value: data.token, expiresAt: Date.now() + 5 * 60 * 1000 };
+        return data.token;
+      } finally {
+        pendingToken = null;
+      }
+    })();
+  }
+  return pendingToken;
+}
+
+export function clearAuthToken() {
+  cachedToken = null;
+  pendingToken = null;
+}
+
+async function authedFetch(path: string, init?: RequestInit): Promise<Response> {
+  const send = async (forceRefresh: boolean) => {
+    const token = await getAuthToken(forceRefresh);
+    const headers = new Headers(init?.headers);
+    if (token) headers.set("Authorization", `Bearer ${token}`);
+    return fetch(path, { ...init, headers, cache: "no-store" });
+  };
+  let res = await send(false);
+  if (res.status === 401) {
+    res = await send(true);
+    if (res.status === 401 && typeof window !== "undefined") {
+      window.location.href = "/login";
+    }
+  }
+  return res;
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(path, {
-    ...init,
-    cache: "no-store",
-  });
+  const res = await authedFetch(path, init);
   if (!res.ok) {
     let message = `Permintaan gagal (${res.status})`;
     try {
@@ -118,7 +167,7 @@ export const api = {
   },
 
   fetchSampleReceiptFile: async (): Promise<File> => {
-    const res = await fetch("/api/receipts/sample", { cache: "no-store" });
+    const res = await authedFetch("/api/receipts/sample");
     if (!res.ok) throw new Error("Gagal mengunduh contoh struk.");
     const blob = await res.blob();
     return new File([blob], "contoh-struk-kopi-kenangan.png", { type: "image/png" });

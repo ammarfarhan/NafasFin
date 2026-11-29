@@ -188,28 +188,28 @@ export function DailyTrackerView({
       {/* Top Grid: Receipt Scanner + Daily Expense Form */}
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Receipt Scanner OCR Card */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-5">
+        <section className="minia-card p-6 lg:col-span-5">
           <div className="flex items-start justify-between gap-3">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-700">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-50 px-2.5 py-1 text-xs font-semibold text-violet-600 dark:bg-violet-500/15 dark:text-violet-300">
                 <ScanLine className="h-3.5 w-3.5" />
                 Receipt Scanner (OCR)
               </span>
-              <h2 className="mt-2 text-lg font-bold text-slate-900">
+              <h2 className="mt-2 text-lg font-bold text-slate-800 dark:text-gray-100">
                 Unggah Foto Struk Belanja
               </h2>
-              <p className="mt-1 text-xs text-slate-500">
+              <p className="mt-1 text-xs text-slate-500 dark:text-gray-300">
                 Ekstraksi nama toko, daftar item, dan total belanja otomatis ke form di sebelah.
               </p>
             </div>
           </div>
 
           {/* Privacy Assurance Box */}
-          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-emerald-200 bg-emerald-50/70 p-3 text-xs text-emerald-900">
-            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" />
+          <div className="mt-4 flex items-start gap-2.5 rounded-xl border border-violet-200 bg-violet-50/70 p-3 text-xs text-violet-900 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200">
+            <ShieldCheck className="mt-0.5 h-4 w-4 shrink-0 text-violet-500 dark:text-violet-300" />
             <div>
               <p className="font-semibold">Privasi Data Terjaga (Zero Storage)</p>
-              <p className="text-emerald-800/90">
+              <p className="text-violet-800/90 dark:text-violet-200/90">
                 Foto struk diproses lewat Upload File (tanpa izin kamera paksa) hanya di memori
                 dan tidak disimpan ke database.
               </p>
@@ -224,7 +224,7 @@ export function DailyTrackerView({
               const dropped = e.dataTransfer.files?.[0];
               if (dropped) void processReceiptFile(dropped);
             }}
-            className="mt-4 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-slate-50/80 p-5 text-center transition hover:border-emerald-400 hover:bg-emerald-50/30"
+            className="mt-4 flex flex-col items-center justify-center rounded-2xl border-2 border-dashed border-[#e9e9ef] dark:border-zinc-600 bg-[#fbfaff] p-5 text-center transition hover:border-violet-400 hover:bg-violet-50/40 dark:bg-zinc-700/40 dark:hover:bg-violet-500/10"
           >
             <input
               ref={fileInputRef}
@@ -239,8 +239,8 @@ export function DailyTrackerView({
 
             {scanning ? (
               <div className="flex flex-col items-center gap-2 py-4">
-                <Loader2 className="h-8 w-8 animate-spin text-emerald-600" />
-                <p className="text-sm font-semibold text-slate-700">
+                <Loader2 className="h-8 w-8 animate-spin text-violet-500 dark:text-violet-300" />
+                <p className="text-sm font-semibold text-slate-700 dark:text-gray-200">
                   Mengekstrak teks & nominal struk...
                 </p>
               </div>
@@ -250,13 +250,13 @@ export function DailyTrackerView({
                 <img
                   src={previewUrl}
                   alt="Pratinjau struk belanja"
-                  className="mx-auto max-h-48 rounded-xl border border-slate-200 object-contain shadow-sm"
+                  className="mx-auto max-h-48 rounded-xl border border-[#e9e9ef] dark:border-zinc-600 object-contain shadow-sm"
                 />
                 <div className="flex flex-wrap justify-center gap-2">
                   <button
                     type="button"
                     onClick={() => fileInputRef.current?.click()}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-[#e9e9ef] dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-1.5 text-xs font-semibold text-slate-700 dark:text-gray-200 hover:bg-[#fbfaff] dark:bg-zinc-700/50"
                   >
                     <Upload className="h-3.5 w-3.5" />
                     Ganti File Struk
@@ -265,17 +265,17 @@ export function DailyTrackerView({
               </div>
             ) : (
               <>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-violet-100 text-violet-600 dark:bg-violet-500/20 dark:text-violet-300">
                   <FileImage className="h-6 w-6" />
                 </div>
-                <p className="mt-3 text-sm font-semibold text-slate-800">
+                <p className="mt-3 text-sm font-semibold text-slate-800 dark:text-gray-100">
                   Pilih atau tarik foto struk ke sini
                 </p>
-                <p className="mt-1 text-xs text-slate-500">Format PNG, JPG, atau WEBP (maks. 8 MB)</p>
+                <p className="mt-1 text-xs text-slate-500 dark:text-gray-300">Format PNG, JPG, atau WEBP (maks. 8 MB)</p>
                 <button
                   type="button"
                   onClick={() => fileInputRef.current?.click()}
-                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition hover:bg-slate-800"
+                  className="mt-4 inline-flex items-center gap-2 rounded-xl bg-violet-500 px-4 py-2 text-xs font-semibold text-white transition hover:bg-violet-600"
                 >
                   <Upload className="h-3.5 w-3.5" />
                   Upload File Struk
@@ -289,7 +289,7 @@ export function DailyTrackerView({
               type="button"
               disabled={scanning}
               onClick={handleSampleReceipt}
-              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-teal-200 bg-teal-50 px-3 py-2 text-xs font-semibold text-teal-800 transition hover:bg-teal-100 disabled:opacity-50"
+              className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-violet-200 bg-violet-50 px-3 py-2 text-xs font-semibold text-violet-700 transition hover:bg-violet-100 dark:border-violet-500/30 dark:bg-violet-500/15 dark:text-violet-200 dark:hover:bg-violet-500/25 disabled:opacity-50"
             >
               <Sparkles className="h-3.5 w-3.5" />
               Coba Pakai Contoh Struk Otomatis
@@ -298,26 +298,26 @@ export function DailyTrackerView({
 
           {/* OCR Feedback & Raw Text */}
           {(ocrEngine || privacyNotice) && (
-            <div className="mt-4 space-y-2 rounded-xl border border-slate-200 bg-slate-50 p-3 text-xs">
-              <div className="flex items-center justify-between text-slate-600">
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-700">
+            <div className="mt-4 space-y-2 rounded-xl border border-[#e9e9ef] dark:border-zinc-600 bg-[#fbfaff] dark:bg-zinc-700/50 p-3 text-xs">
+              <div className="flex items-center justify-between text-slate-500 dark:text-gray-300 dark:text-gray-300">
+                <span className="inline-flex items-center gap-1 font-semibold text-violet-600 dark:text-violet-300">
                   <CheckCircle2 className="h-3.5 w-3.5" />
                   Hasil OCR siap disunting
                 </span>
-                <span className="font-mono text-[11px] text-slate-500">{ocrEngine}</span>
+                <span className="font-mono text-xs text-slate-500 dark:text-gray-300">{ocrEngine}</span>
               </div>
-              {privacyNotice && <p className="text-slate-600">{privacyNotice}</p>}
+              {privacyNotice && <p className="text-slate-500 dark:text-gray-300 dark:text-gray-300">{privacyNotice}</p>}
               {ocrRawText && (
                 <div>
                   <button
                     type="button"
                     onClick={() => setShowRawText((v) => !v)}
-                    className="font-semibold text-teal-700 hover:underline"
+                    className="font-semibold text-violet-600 hover:underline dark:text-violet-300"
                   >
                     {showRawText ? "Sembunyikan teks mentah OCR" : "Lihat teks mentah OCR"}
                   </button>
                   {showRawText && (
-                    <pre className="mt-2 max-h-36 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-[11px] text-emerald-200">
+                    <pre className="mt-2 max-h-36 overflow-auto rounded-lg bg-slate-900 p-2.5 font-mono text-xs text-green-300">
                       {ocrRawText}
                     </pre>
                   )}
@@ -328,18 +328,18 @@ export function DailyTrackerView({
         </section>
 
         {/* Daily Expense Form */}
-        <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm lg:col-span-7">
+        <section className="minia-card p-6 lg:col-span-7">
           <div className="flex items-center justify-between">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">Form Input Pengeluaran Harian</h2>
-              <p className="text-xs text-slate-500">
+              <h2 className="text-lg font-bold text-slate-800 dark:text-gray-100">Form Input Pengeluaran Harian</h2>
+              <p className="text-xs text-slate-500 dark:text-gray-300">
                 {source === "ocr"
                   ? "Terisi otomatis dari struk — Anda bebas menyunting nominal atau keterangan sebelum disimpan."
                   : "Catat pengeluaran kecil harian agar tidak bocor tanpa sadar."}
               </p>
             </div>
             {source === "ocr" && (
-              <span className="rounded-full bg-teal-100 px-3 py-1 text-xs font-semibold text-teal-800">
+              <span className="rounded-full bg-violet-50 px-3 py-1 text-xs font-semibold text-violet-700 dark:bg-violet-500/15 dark:text-violet-200">
                 Mode: Hasil Scan OCR
               </span>
             )}
@@ -348,7 +348,7 @@ export function DailyTrackerView({
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
                   Merchant / Keterangan Belanja *
                 </label>
                 <input
@@ -356,13 +356,13 @@ export function DailyTrackerView({
                   placeholder="cth. Kopi Kenangan, Warteg, Indomaret"
                   value={merchant}
                   onChange={(e) => setMerchant(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
                   required
                 />
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
                   Nominal Total (Rp) *
                 </label>
                 <input
@@ -371,7 +371,7 @@ export function DailyTrackerView({
                   placeholder="cth. 25000"
                   value={amount}
                   onChange={(e) => setAmount(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 font-mono text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 font-mono text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
                   required
                 />
               </div>
@@ -379,13 +379,13 @@ export function DailyTrackerView({
 
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
                   Kategori
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  className="w-full rounded-xl border border-[#e9e9ef] dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
                 >
                   {CATEGORIES.map((cat) => (
                     <option key={cat} value={cat}>
@@ -396,21 +396,21 @@ export function DailyTrackerView({
               </div>
 
               <div>
-                <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+                <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
                   Tanggal Transaksi
                 </label>
                 <input
                   type="date"
                   value={expenseDate}
                   onChange={(e) => setExpenseDate(e.target.value)}
-                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                  className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
                   required
                 />
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block text-xs font-semibold text-slate-700">
+              <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
                 Catatan Tambahan (Opsional)
               </label>
               <input
@@ -418,23 +418,23 @@ export function DailyTrackerView({
                 placeholder="cth. Makan siang bareng tim, beli air mineral kos"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-slate-900 focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-200"
+                className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
               />
             </div>
 
             {items.length > 0 && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 p-3.5">
-                <p className="mb-2 text-xs font-semibold text-slate-700">
+              <div className="rounded-xl border border-[#e9e9ef] dark:border-zinc-600 bg-[#fbfaff] dark:bg-zinc-700/50 p-3.5">
+                <p className="mb-2 text-xs font-semibold text-slate-700 dark:text-gray-200">
                   Item Terdeteksi dari Struk ({items.length})
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {items.map((item, idx) => (
                     <span
                       key={`${item.name}-${idx}`}
-                      className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-[#e9e9ef] dark:border-zinc-600 bg-white dark:bg-zinc-800 px-2.5 py-1 text-xs text-slate-700 dark:text-gray-200"
                     >
                       <span>{item.name}</span>
-                      <span className="font-mono font-semibold text-emerald-700">
+                      <span className="font-mono font-semibold text-violet-600 dark:text-violet-300">
                         {formatRupiah(item.price)}
                       </span>
                     </span>
@@ -447,7 +447,7 @@ export function DailyTrackerView({
               <button
                 type="submit"
                 disabled={submitting}
-                className="inline-flex items-center gap-2 rounded-xl bg-emerald-600 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-50"
+                className="inline-flex items-center gap-2 rounded-xl bg-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-600 disabled:opacity-50"
               >
                 <Plus className="h-4 w-4" />
                 {submitting ? "Menyimpan..." : "Simpan Pengeluaran"}
@@ -455,7 +455,7 @@ export function DailyTrackerView({
               <button
                 type="button"
                 onClick={clearForm}
-                className="rounded-xl border border-slate-200 px-4 py-2.5 text-sm font-medium text-slate-600 transition hover:bg-slate-50"
+                className="rounded-xl border border-[#e9e9ef] dark:border-zinc-600 px-4 py-2.5 text-sm font-medium text-slate-500 dark:text-gray-300 dark:text-gray-300 transition hover:bg-[#fbfaff] dark:bg-zinc-700/50"
               >
                 Reset Form
               </button>
@@ -465,13 +465,13 @@ export function DailyTrackerView({
       </div>
 
       {/* Expense History List */}
-      <section className="rounded-2xl border border-slate-200/80 bg-white p-6 shadow-sm">
+      <section className="minia-card p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
-            <h3 className="text-base font-bold text-slate-900">
+            <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">
               Riwayat Pengeluaran ({filteredExpenses.length})
             </h3>
-            <p className="text-xs text-slate-500">
+            <p className="text-xs text-slate-500 dark:text-gray-300">
               Pantau pengeluaran harian kecil agar kesadaran finansial tetap terjaga
             </p>
           </div>
@@ -484,13 +484,13 @@ export function DailyTrackerView({
                 placeholder="Cari merchant atau catatan..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="rounded-xl border border-slate-200 py-2 pl-9 pr-3 text-xs text-slate-800 focus:border-emerald-500 focus:outline-none"
+                className="rounded-xl border border-[#e9e9ef] dark:border-zinc-600 py-2 pl-9 pr-3 text-xs text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none"
               />
             </div>
             <select
               value={filterCategory}
               onChange={(e) => setFilterCategory(e.target.value)}
-              className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 focus:border-emerald-500 focus:outline-none"
+              className="rounded-xl border border-[#e9e9ef] dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3 py-2 text-xs font-medium text-slate-700 dark:text-gray-200 focus:border-violet-400 focus:outline-none"
             >
               <option value="Semua">Semua Kategori</option>
               {CATEGORIES.map((cat) => (
@@ -504,13 +504,13 @@ export function DailyTrackerView({
 
         <div className="mt-5 overflow-x-auto">
           {filteredExpenses.length === 0 ? (
-            <p className="rounded-xl bg-slate-50 p-6 text-center text-sm text-slate-500">
+            <p className="rounded-xl bg-[#fbfaff] dark:bg-zinc-700/50 p-6 text-center text-sm text-slate-500 dark:text-gray-300">
               Tidak ada transaksi yang cocok dengan filter.
             </p>
           ) : (
             <table className="w-full text-left text-sm">
               <thead>
-                <tr className="border-b border-slate-200 text-xs font-semibold uppercase tracking-wider text-slate-500">
+                <tr className="border-b border-[#e9e9ef] dark:border-zinc-600 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-300">
                   <th className="pb-3 pr-4">Tanggal</th>
                   <th className="pb-3 pr-4">Keterangan / Merchant</th>
                   <th className="pb-3 pr-4">Kategori</th>
@@ -518,29 +518,29 @@ export function DailyTrackerView({
                   <th className="pb-3 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-[#e9e9ef] dark:divide-zinc-600">
                 {filteredExpenses.map((exp) => (
-                  <tr key={exp.id} className="hover:bg-slate-50/70">
-                    <td className="whitespace-nowrap py-3 pr-4 text-xs text-slate-600">
+                  <tr key={exp.id} className="hover:bg-[#fbfaff] dark:bg-zinc-700/50">
+                    <td className="whitespace-nowrap py-3 pr-4 text-xs text-slate-500 dark:text-gray-300 dark:text-gray-300">
                       {formatDateId(exp.expense_date)}
                     </td>
                     <td className="py-3 pr-4">
                       <div className="flex items-center gap-2">
-                        <span className="font-semibold text-slate-900">{exp.merchant}</span>
+                        <span className="font-semibold text-slate-800 dark:text-gray-100">{exp.merchant}</span>
                         {exp.source === "ocr" && (
-                          <span className="rounded bg-teal-50 px-1.5 py-0.5 text-[10px] font-semibold text-teal-700 ring-1 ring-teal-200">
+                          <span className="rounded bg-sky-500/15 px-1.5 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-500/30 dark:text-sky-300">
                             OCR
                           </span>
                         )}
                       </div>
-                      {exp.notes && <p className="text-xs text-slate-500">{exp.notes}</p>}
+                      {exp.notes && <p className="text-xs text-slate-500 dark:text-gray-300">{exp.notes}</p>}
                     </td>
                     <td className="whitespace-nowrap py-3 pr-4">
-                      <span className="rounded-full bg-slate-100 px-2.5 py-1 text-xs font-medium text-slate-700">
+                      <span className="rounded-full bg-slate-100 dark:bg-zinc-700 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-gray-200">
                         {exp.category}
                       </span>
                     </td>
-                    <td className="whitespace-nowrap py-3 pr-4 text-right font-mono font-bold tabular-nums text-slate-900">
+                    <td className="whitespace-nowrap py-3 pr-4 text-right font-mono font-bold tabular-nums text-slate-800 dark:text-gray-100">
                       {formatRupiah(exp.amount)}
                     </td>
                     <td className="whitespace-nowrap py-3 text-right">
@@ -548,7 +548,7 @@ export function DailyTrackerView({
                         type="button"
                         onClick={() => onExpenseDeleted(exp.id)}
                         title="Hapus transaksi"
-                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-400 transition hover:bg-rose-50 hover:text-rose-600"
+                        className="inline-flex items-center justify-center rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-600 dark:hover:bg-red-500/15 dark:hover:text-red-300"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
