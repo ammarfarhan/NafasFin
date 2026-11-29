@@ -7,8 +7,30 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-BillingCycle = Literal["weekly", "monthly", "yearly"]
+BillingCycle = Literal[
+    "monthly", "bimonthly", "quarterly", "semiannual", "yearly"
+]
 ExpenseSource = Literal["manual", "ocr"]
+CategoryKind = Literal["expense", "subscription"]
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    kind: CategoryKind = "expense"
+    color: str = Field(default="#5156be", min_length=4, max_length=20)
+
+
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    color: str | None = Field(default=None, min_length=4, max_length=20)
+
+
+class CategoryOut(BaseModel):
+    id: int
+    name: str
+    kind: CategoryKind
+    color: str
+    created_at: str
 
 
 class ReceiptItem(BaseModel):

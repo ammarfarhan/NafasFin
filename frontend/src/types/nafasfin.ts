@@ -1,6 +1,26 @@
-export type BillingCycle = "weekly" | "monthly" | "yearly";
+export type BillingCycle =
+  | "monthly"
+  | "bimonthly"
+  | "quarterly"
+  | "semiannual"
+  | "yearly";
 export type ExpenseSource = "manual" | "ocr";
 export type BudgetHealth = "lega" | "waspada" | "sesak";
+export type CategoryKind = "expense" | "subscription";
+
+export interface CategoryItem {
+  id: number;
+  name: string;
+  kind: CategoryKind;
+  color: string;
+  created_at: string;
+}
+
+export interface CategoryCreatePayload {
+  name: string;
+  kind: CategoryKind;
+  color: string;
+}
 
 export interface ReceiptItem {
   name: string;

@@ -11,12 +11,16 @@ from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import get_current_user_id
-from .database import get_connection, init_db, reset_to_seed_data
+from .database import ensure_default_categories, get_connection, init_db, reset_to_seed_data
 from .ocr_service import extract_receipt_from_bytes, generate_sample_receipt_png
 from .schemas import (
     BudgetSettingsIn,
     BudgetSettingsOut,
+    CategoryCreate,
+    CategoryKind,
+    CategoryOut,
     CategoryTotal,
+    CategoryUpdate,
     DailySpendPoint,
     DashboardSummary,
     ExpenseCreate,
@@ -75,17 +79,20 @@ def _row_to_expense(row) -> ExpenseOut:
     )
 
 
+CYCLE_ANNUAL_MULTIPLIER: dict[str, int] = {
+    "monthly": 12,
+    "bimonthly": 6,
+    "quarterly": 4,
+    "semiannual": 2,
+    "yearly": 1,
+}
+
+
 def _compute_annual_and_monthly(cost: int, cycle: str) -> tuple[int, int]:
-    if cycle == "weekly":
-        annual = cost * 52
-        monthly = round(annual / 12)
-        return annual, monthly
-    if cycle == "yearly":
-        annual = cost
-        monthly = round(cost / 12)
-        return annual, monthly
-    # monthly
-    return cost * 12, cost
+    multiplier = CYCLE_ANNUAL_MULTIPLIER.get(cycle, 12)
+    annual = cost * multiplier
+    monthly = cost if cycle == "monthly" else round(annual / 12)
+    return annual, monthly
 
 
 def _row_to_subscription(row) -> SubscriptionOut:
@@ -464,3 +471,106 @@ def reset_demo_data(user_id: str = Depends(get_current_user_id)) -> DashboardSum
     """Restore simulation dataset for the current user only."""
     reset_to_seed_data(user_id)
     return get_dashboard_summary(user_id)
+
+
+@app.get("/api/categories", response_model=list[CategoryOut])
+def list_categories(
+    kind: CategoryKind | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> list[CategoryOut]:
+    with get_connection() as conn:
+        ensure_default_categories(conn, user_id)
+        if kind:
+            rows = conn.execute(
+                "SELECT id, name, kind, color, created_at FROM categories WHERE user_id = ? AND kind = ? ORDER BY id ASC",
+                (user_id, kind),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, name, kind, color, created_at FROM categories WHERE user_id = ? ORDER BY kind ASC, id ASC",
+                (user_id,),
+            ).fetchall()
+    return [CategoryOut(**dict(r)) for r in rows]
+
+
+@app.post("/api/categories", response_model=CategoryOut, status_code=201)
+def create_category(
+    payload: CategoryCreate,
+    user_id: str = Depends(get_current_user_id),
+) -> CategoryOut:
+    name = payload.name.strip()
+    color = payload.color.strip()
+    with get_connection() as conn:
+        ensure_default_categories(conn, user_id)
+        dup = conn.execute(
+            "SELECT id FROM categories WHERE user_id = ? AND kind = ? AND LOWER(name) = LOWER(?)",
+            (user_id, payload.kind, name),
+        ).fetchone()
+        if dup is not None:
+            raise HTTPException(status_code=409, detail="Category already exists.")
+        cursor = conn.execute(
+            "INSERT INTO categories (user_id, name, kind, color) VALUES (?, ?, ?, ?)",
+            (user_id, name, payload.kind, color),
+        )
+        row = conn.execute(
+            "SELECT id, name, kind, color, created_at FROM categories WHERE id = ? AND user_id = ?",
+            (cursor.lastrowid, user_id),
+        ).fetchone()
+    return CategoryOut(**dict(row))
+
+
+@app.put("/api/categories/{cat_id}", response_model=CategoryOut)
+def update_category(
+    cat_id: int,
+    payload: CategoryUpdate,
+    user_id: str = Depends(get_current_user_id),
+) -> CategoryOut:
+    with get_connection() as conn:
+        existing = conn.execute(
+            "SELECT * FROM categories WHERE id = ? AND user_id = ?",
+            (cat_id, user_id),
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Category not found.")
+
+        new_name = payload.name.strip() if payload.name is not None else existing["name"]
+        new_color = payload.color.strip() if payload.color is not None else existing["color"]
+        if new_name.lower() != existing["name"].lower():
+            dup = conn.execute(
+                "SELECT id FROM categories WHERE user_id = ? AND kind = ? AND LOWER(name) = LOWER(?) AND id != ?",
+                (user_id, existing["kind"], new_name, cat_id),
+            ).fetchone()
+            if dup is not None:
+                raise HTTPException(status_code=409, detail="Category name already exists.")
+
+        conn.execute(
+            "UPDATE categories SET name = ?, color = ? WHERE id = ? AND user_id = ?",
+            (new_name, new_color, cat_id, user_id),
+        )
+        if new_name != existing["name"]:
+            target_table = "expenses" if existing["kind"] == "expense" else "subscriptions"
+            conn.execute(
+                f"UPDATE {target_table} SET category = ? WHERE user_id = ? AND category = ?",
+                (new_name, user_id, existing["name"]),
+            )
+
+        row = conn.execute(
+            "SELECT id, name, kind, color, created_at FROM categories WHERE id = ? AND user_id = ?",
+            (cat_id, user_id),
+        ).fetchone()
+    return CategoryOut(**dict(row))
+
+
+@app.delete("/api/categories/{cat_id}", status_code=204)
+def delete_category(
+    cat_id: int,
+    user_id: str = Depends(get_current_user_id),
+) -> Response:
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM categories WHERE id = ? AND user_id = ?",
+            (cat_id, user_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Category not found.")
+    return Response(status_code=204)

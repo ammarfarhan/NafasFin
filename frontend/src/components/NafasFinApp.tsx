@@ -15,23 +15,26 @@ import {
   Search,
   ShieldCheck,
   Sun,
+  Tags,
   Wind,
   X,
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { api, clearAuthToken } from "@/lib/api";
 import { authClient } from "@/lib/auth-client";
-import type { DashboardSummary, Expense, SubscriptionSummary } from "@/types/nafasfin";
+import type { CategoryItem, DashboardSummary, Expense, SubscriptionSummary } from "@/types/nafasfin";
+import { CategoriesView } from "./CategoriesView";
 import { DailyTrackerView } from "./DailyTrackerView";
 import { DashboardView } from "./DashboardView";
 import { SubscriptionVaultView } from "./SubscriptionVaultView";
 
-type TabKey = "dashboard" | "tracker" | "subscriptions";
+type TabKey = "dashboard" | "tracker" | "subscriptions" | "categories";
 
 const TAB_META: Record<TabKey, { label: string; title: string }> = {
   dashboard: { label: "Dashboard", title: "Dashboard" },
   tracker: { label: "Daily Tracker & OCR", title: "Daily Tracker & OCR" },
   subscriptions: { label: "Subscription Vault", title: "Subscription Vault" },
+  categories: { label: "Categories", title: "Categories" },
 };
 
 export function NafasFinApp() {
@@ -41,6 +44,7 @@ export function NafasFinApp() {
   const [dashboard, setDashboard] = useState<DashboardSummary | null>(null);
   const [expenses, setExpenses] = useState<Expense[]>([]);
   const [subscriptions, setSubscriptions] = useState<SubscriptionSummary | null>(null);
+  const [categories, setCategories] = useState<CategoryItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [toast, setToast] = useState<{ message: string; tone: "success" | "error" } | null>(null);
@@ -83,19 +87,21 @@ export function NafasFinApp() {
   const loadAllData = useCallback(async () => {
     try {
       setError(null);
-      const [dashData, expenseList, subSummary] = await Promise.all([
+      const [dashData, expenseList, subSummary, catList] = await Promise.all([
         api.getDashboard(),
         api.listExpenses(),
         api.listSubscriptions(),
+        api.listCategories(),
       ]);
       setDashboard(dashData);
       setExpenses(expenseList);
       setSubscriptions(subSummary);
+      setCategories(catList);
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
-          : "Tidak dapat terhubung ke backend FastAPI NafasFin."
+          : "Unable to connect to the NafasFin backend API."
       );
     } finally {
       setLoading(false);
@@ -109,13 +115,13 @@ export function NafasFinApp() {
   async function handleUpdateBudget(monthly: number, daily: number) {
     await api.updateBudgetSettings(monthly, daily);
     await loadAllData();
-    notify("Batas anggaran harian dan bulanan berhasil diperbarui.");
+    notify("Daily and monthly budget limits updated.");
   }
 
   async function handleDeleteExpense(id: number) {
     await api.deleteExpense(id);
     await loadAllData();
-    notify("Transaksi dihapus dan dashboard diperbarui.");
+    notify("Expense deleted and dashboard updated.");
   }
 
   async function handleLogout() {
@@ -130,9 +136,9 @@ export function NafasFinApp() {
     try {
       await api.resetDemoData();
       await loadAllData();
-      notify("Data simulasi NafasFin berhasil dipulihkan.");
+      notify("Demo data restored.");
     } catch (err) {
-      notify(err instanceof Error ? err.message : "Gagal reset data simulasi.", "error");
+      notify(err instanceof Error ? err.message : "Failed to reset demo data.", "error");
       setLoading(false);
     }
   }
@@ -144,6 +150,14 @@ export function NafasFinApp() {
 
   const userName = session?.user?.name || session?.user?.email || "Pengguna";
   const userInitial = userName.charAt(0).toUpperCase();
+  const expenseCategories = categories.filter((c) => c.kind === "expense");
+  const subscriptionCategories = categories.filter((c) => c.kind === "subscription");
+  const expenseCategoryColors = Object.fromEntries(
+    expenseCategories.map((c) => [c.name, c.color])
+  );
+  const subCategoryColors = Object.fromEntries(
+    subscriptionCategories.map((c) => [c.name, c.color])
+  );
 
   return (
     <div className="min-h-screen bg-white text-slate-800 dark:bg-zinc-700 dark:text-gray-100">
@@ -151,7 +165,7 @@ export function NafasFinApp() {
         href="#konten"
         className="sr-only z-50 rounded bg-violet-500 px-3 py-2 text-sm font-semibold text-white focus:not-sr-only focus:fixed focus:left-3 focus:top-3"
       >
-        Lewati ke konten utama
+        Skip to main content
       </a>
 
       {/* ========== Topbar (Minia style) ========== */}
@@ -185,7 +199,7 @@ export function NafasFinApp() {
             <button
               type="button"
               onClick={() => setSidebarCollapsed((v) => !v)}
-              aria-label={sidebarCollapsed ? "Perlebar sidebar" : "Perkecil sidebar"}
+              aria-label={sidebarCollapsed ? "Expand sidebar" : "Collapse sidebar"}
               className="hidden h-10 w-10 items-center justify-center rounded text-slate-700 transition hover:bg-slate-100 dark:text-gray-200 dark:hover:bg-zinc-700 lg:inline-flex"
             >
               <Menu className="h-5 w-5" aria-hidden="true" />
@@ -195,7 +209,7 @@ export function NafasFinApp() {
             <button
               type="button"
               onClick={() => setMobileMenuOpen((v) => !v)}
-              aria-label={mobileMenuOpen ? "Tutup menu" : "Buka menu"}
+              aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
               className="inline-flex h-10 w-10 items-center justify-center rounded text-slate-700 transition hover:bg-slate-100 dark:text-gray-200 dark:hover:bg-zinc-700 lg:hidden"
             >
               {mobileMenuOpen ? (
@@ -205,20 +219,20 @@ export function NafasFinApp() {
               )}
             </button>
 
-            {/* Minia Search Box */}
+            {/* Quick Search Box */}
             <form onSubmit={handleQuickSearch} className="hidden xl:block">
               <div className="relative">
                 <input
                   type="text"
                   value={quickSearch}
                   onChange={(e) => setQuickSearch(e.target.value)}
-                  placeholder="Cari transaksi..."
-                  aria-label="Cari transaksi"
+                  placeholder="Search expenses..."
+                  aria-label="Search expenses"
                   className="h-[38px] w-56 rounded border-0 bg-[#f8f9fa] pl-4 pr-11 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-violet-500/40 dark:bg-[#363a38] dark:text-gray-100 dark:placeholder:text-gray-300"
                 />
                 <button
                   type="submit"
-                  aria-label="Cari di Daily Tracker"
+                  aria-label="Search in Daily Tracker"
                   className="absolute right-1 top-1 flex h-[30px] w-8 items-center justify-center rounded bg-violet-500 text-white shadow-sm shadow-violet-200 transition hover:bg-violet-600 dark:shadow-none"
                 >
                   <Search className="h-3.5 w-3.5" aria-hidden="true" />
@@ -233,8 +247,8 @@ export function NafasFinApp() {
             <button
               type="button"
               onClick={toggleTheme}
-              aria-label={darkMode ? "Aktifkan mode terang" : "Aktifkan mode gelap"}
-              title={darkMode ? "Mode Terang" : "Mode Gelap"}
+              aria-label={darkMode ? "Switch to light mode" : "Switch to dark mode"}
+              title={darkMode ? "Light Mode" : "Dark Mode"}
               className="inline-flex h-10 w-10 items-center justify-center rounded text-slate-600 transition hover:bg-slate-100 dark:text-gray-100 dark:hover:bg-zinc-700"
             >
               {darkMode ? (
@@ -244,18 +258,18 @@ export function NafasFinApp() {
               )}
             </button>
 
-            {/* Reset Data Simulasi */}
+            {/* Reset Demo Data */}
             <button
               type="button"
               onClick={handleResetDemo}
-              title="Pulihkan data simulasi awal"
+              title="Restore initial demo data"
               className="minia-btn-secondary px-2.5 py-1.5 text-xs sm:px-3"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
-              <span className="hidden sm:inline">Data Simulasi</span>
+              <span className="hidden sm:inline">Demo Data</span>
             </button>
 
-            {/* User Profile Pill (Minia bg-gray-50/50 border-x) */}
+            {/* User Profile Pill */}
             <div className="flex items-center gap-2.5 border-l border-[#e9e9ef] pl-3 dark:border-zinc-600">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-violet-500 text-xs font-semibold text-white">
                 {userInitial}
@@ -266,12 +280,12 @@ export function NafasFinApp() {
               <button
                 type="button"
                 onClick={handleLogout}
-                title="Keluar"
-                aria-label="Keluar dari akun"
+                title="Sign out"
+                aria-label="Sign out"
                 className="inline-flex h-9 items-center gap-1.5 rounded px-2.5 text-xs font-medium text-slate-600 transition hover:bg-red-50 hover:text-red-600 dark:text-gray-200 dark:hover:bg-red-500/10 dark:hover:text-red-400"
               >
                 <LogOut className="h-4 w-4" aria-hidden="true" />
-                <span className="hidden sm:inline">Keluar</span>
+                <span className="hidden sm:inline">Sign Out</span>
               </button>
             </div>
           </div>
@@ -364,6 +378,25 @@ export function NafasFinApp() {
                 )}
               </button>
             </li>
+
+            <li>
+              <button
+                type="button"
+                onClick={() => handleTabChange("categories")}
+                aria-current={activeTab === "categories" ? "page" : undefined}
+                title="Categories"
+                className={`flex w-full items-center gap-3 rounded px-4 py-2.5 text-sm font-medium transition-colors ${
+                  sidebarCollapsed ? "lg:justify-center lg:px-2" : ""
+                } ${
+                  activeTab === "categories"
+                    ? "bg-violet-50 text-violet-600 dark:bg-zinc-700/70 dark:text-white"
+                    : "text-slate-700 hover:text-violet-500 dark:text-gray-300 dark:hover:text-white"
+                }`}
+              >
+                <Tags className="h-4 w-4 shrink-0" aria-hidden="true" />
+                {!sidebarCollapsed && <span>Categories</span>}
+              </button>
+            </li>
           </ul>
         </nav>
 
@@ -374,10 +407,10 @@ export function NafasFinApp() {
               <ShieldCheck className="h-5 w-5" aria-hidden="true" />
             </div>
             <h5 className="text-sm font-semibold text-violet-600 dark:text-violet-300">
-              Privasi Struk Aman
+              Zero-Storage OCR
             </h5>
             <p className="mt-1 text-xs leading-relaxed text-slate-600 dark:text-gray-300">
-              Foto struk OCR diproses di memori dan tidak pernah disimpan ke database.
+              Receipt images are processed in memory and never saved to disk or database.
             </p>
           </div>
         )}
@@ -428,11 +461,11 @@ export function NafasFinApp() {
           {loading && !dashboard ? (
             <div className="flex flex-col items-center justify-center gap-3 py-24 text-slate-500 dark:text-gray-300">
               <Loader2 className="h-8 w-8 animate-spin text-violet-500" />
-              <p className="text-sm font-medium">Memuat data kesadaran finansial NafasFin...</p>
+              <p className="text-sm font-medium">Loading your financial overview...</p>
             </div>
           ) : error ? (
             <div className="minia-card border-red-200 bg-red-50 p-6 text-red-900 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-200">
-              <h2 className="text-base font-bold">Gagal Terhubung ke Backend</h2>
+              <h2 className="text-base font-bold">Connection Error</h2>
               <p className="mt-1 text-sm">{error}</p>
               <button
                 type="button"
@@ -442,7 +475,7 @@ export function NafasFinApp() {
                 }}
                 className="mt-4 rounded bg-red-600 px-4 py-2 text-xs font-semibold text-white hover:bg-red-700"
               >
-                Coba Lagi
+                Retry
               </button>
             </div>
           ) : (
@@ -457,6 +490,8 @@ export function NafasFinApp() {
               {activeTab === "tracker" && (
                 <DailyTrackerView
                   expenses={expenses}
+                  categories={expenseCategories.map((c) => c.name)}
+                  categoryColors={expenseCategoryColors}
                   onExpenseCreated={loadAllData}
                   onExpenseDeleted={handleDeleteExpense}
                   onNotify={notify}
@@ -465,6 +500,15 @@ export function NafasFinApp() {
               {activeTab === "subscriptions" && subscriptions && (
                 <SubscriptionVaultView
                   summary={subscriptions}
+                  categories={subscriptionCategories.map((c) => c.name)}
+                  categoryColors={subCategoryColors}
+                  onRefresh={loadAllData}
+                  onNotify={notify}
+                />
+              )}
+              {activeTab === "categories" && (
+                <CategoriesView
+                  categories={categories}
                   onRefresh={loadAllData}
                   onNotify={notify}
                 />
@@ -479,12 +523,12 @@ export function NafasFinApp() {
             <div className="flex items-start gap-2">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-violet-500" aria-hidden="true" />
               <p>
-                Hasil ekstraksi OCR maupun ringkasan analisis merupakan alat bantu pencatatan yang
-                wajib diverifikasi pengguna, bukan saran keuangan profesional.
+                OCR extractions and budget analytics are helper tools and should be verified before
+                saving, not professional financial advice.
               </p>
             </div>
             <p className="shrink-0 font-medium text-slate-600 dark:text-gray-200">
-              © {new Date().getFullYear()} NafasFin • Kelompok 2 IF701
+              © {new Date().getFullYear()} NafasFin
             </p>
           </div>
         </footer>
