@@ -11,21 +11,21 @@ type Mode = "login" | "register";
 const SLIDES = [
   {
     quote:
-      "“Pantau batas harian dan bulanan secara real-time supaya dompet tetap lega dan pengeluaran kecil tidak terasa sesak.”",
+      "“Keep track of daily and monthly limits in real time so small expenses never catch you off guard.”",
     author: "Daily Tracker",
-    role: "Kesadaran Finansial Harian",
+    role: "Real-Time Budget Awareness",
   },
   {
     quote:
-      "“Audit semua layanan berlangganan dan lihat akumulasi biaya tahunannya agar tidak ada bocor halus yang terlewat.”",
+      "“Audit your recurring subscriptions and see their annual cost at a glance to spot silent leaks.”",
     author: "Subscription Vault",
-    role: "Kalkulator Biaya Tahunan",
+    role: "Annual Cost Calculator",
   },
   {
     quote:
-      "“Upload foto struk belanja dan biarkan OCR mengisi form secara otomatis di memori—tanpa pernah menyimpan foto ke database.”",
+      "“Upload a receipt photo to auto-fill expenses in memory—your receipt images are never saved.”",
     author: "Receipt Scanner OCR",
-    role: "Privasi Terjaga",
+    role: "Zero-Storage Privacy",
   },
 ];
 
@@ -57,13 +57,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
         ? await authClient.signUp.email({ name: name.trim(), email: email.trim(), password })
         : await authClient.signIn.email({ email: email.trim(), password });
       if (result.error) {
-        setError(result.error.message || "Autentikasi gagal. Periksa kembali data Anda.");
+        setError(result.error.message || "Authentication failed. Please check your credentials.");
         return;
       }
       router.replace("/");
       router.refresh();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Terjadi kesalahan jaringan.");
+      setError(err instanceof Error ? err.message : "Network error. Please try again.");
     } finally {
       setSubmitting(false);
     }
@@ -75,7 +75,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
   return (
     <div className="min-h-screen md:overflow-hidden">
       <div className="grid min-h-screen grid-cols-1 md:grid-cols-12">
-        {/* Left Auth Panel (Minia style) */}
+        {/* Left Auth Panel */}
         <div className="relative z-20 col-span-12 bg-white dark:bg-zinc-800 md:col-span-5 lg:col-span-4 xl:col-span-4">
           <div className="flex min-h-screen flex-col justify-between p-8 xl:p-12">
             {/* Brand */}
@@ -94,12 +94,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
             <div className="mx-auto my-8 w-full max-w-sm">
               <div className="text-center">
                 <h1 className="text-xl font-semibold text-slate-800 dark:text-gray-100">
-                  {isRegister ? "Daftar Akun NafasFin" : "Selamat Datang Kembali!"}
+                  {isRegister ? "Create an account" : "Welcome back"}
                 </h1>
                 <p className="mt-1.5 text-sm text-slate-500 dark:text-gray-400">
                   {isRegister
-                    ? "Buat akun gratis untuk mulai kelola keuangan."
-                    : "Masuk untuk melanjutkan ke dashboard NafasFin."}
+                    ? "Sign up to start tracking your finances."
+                    : "Sign in to continue to NafasFin."}
                 </p>
               </div>
 
@@ -110,13 +110,13 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-gray-200"
                       htmlFor={`${uid}-name`}
                     >
-                      Nama Lengkap
+                      Full Name
                     </label>
                     <input
                       id={`${uid}-name`}
                       required
                       autoComplete="name"
-                      placeholder="Masukkan nama Anda"
+                      placeholder="Enter your name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
                       className={inputClass}
@@ -137,7 +137,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     inputMode="email"
                     required
                     autoComplete="email"
-                    placeholder="nama@email.com"
+                    placeholder="you@example.com"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     className={inputClass}
@@ -158,7 +158,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                       required
                       minLength={8}
                       autoComplete={isRegister ? "new-password" : "current-password"}
-                      placeholder="Minimal 8 karakter"
+                      placeholder="Minimum 8 characters"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       className={`${inputClass} rounded-r-none`}
@@ -166,7 +166,7 @@ export function AuthForm({ mode }: { mode: Mode }) {
                     <button
                       type="button"
                       onClick={() => setShowPassword((v) => !v)}
-                      aria-label={showPassword ? "Sembunyikan password" : "Tampilkan password"}
+                      aria-label={showPassword ? "Hide password" : "Show password"}
                       aria-pressed={showPassword}
                       className="flex min-h-[42px] items-center justify-center rounded-r border border-l-0 border-[#e9e9ef] bg-slate-50 px-3.5 text-slate-500 transition hover:bg-slate-100 hover:text-slate-800 dark:border-zinc-600 dark:bg-zinc-700 dark:text-gray-200 dark:hover:bg-zinc-600"
                     >
@@ -193,18 +193,18 @@ export function AuthForm({ mode }: { mode: Mode }) {
                   className="minia-btn-primary w-full py-2.5 text-sm shadow-md shadow-violet-200 dark:shadow-none"
                 >
                   {submitting && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
-                  {submitting ? "Memproses..." : isRegister ? "Daftar Sekarang" : "Masuk"}
+                  {submitting ? "Signing in..." : isRegister ? "Sign Up" : "Sign In"}
                 </button>
               </form>
 
               <div className="mt-8 text-center">
                 <p className="text-sm text-slate-500 dark:text-gray-300">
-                  {isRegister ? "Sudah punya akun?" : "Belum punya akun?"}{" "}
+                  {isRegister ? "Already have an account?" : "Don't have an account?"}{" "}
                   <Link
                     href={isRegister ? "/login" : "/register"}
                     className="font-semibold text-violet-500 hover:underline dark:text-violet-300"
                   >
-                    {isRegister ? "Masuk di sini" : "Daftar sekarang"}
+                    {isRegister ? "Sign in" : "Sign up"}
                   </Link>
                 </p>
               </div>
@@ -212,12 +212,12 @@ export function AuthForm({ mode }: { mode: Mode }) {
 
             {/* Footer */}
             <div className="text-center text-xs text-slate-500 dark:text-gray-400">
-              © {new Date().getFullYear()} NafasFin • Kesadaran Finansial Pribadi
+              © {new Date().getFullYear()} NafasFin • Personal Finance Tracker
             </div>
           </div>
         </div>
 
-        {/* Right Hero Panel (Minia auth-bg + violet overlay + floating bubbles) */}
+        {/* Right Hero Panel */}
         <div className="relative hidden md:col-span-7 md:block lg:col-span-8 xl:col-span-8">
           <div className="relative flex h-full min-h-screen items-center justify-center overflow-hidden bg-[url('/images/auth-bg.jpg')] bg-cover bg-center p-8">
             <div className="absolute inset-0 bg-violet-500/90" />

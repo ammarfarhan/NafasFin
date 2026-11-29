@@ -16,9 +16,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "NafasFin — Bikin dompet lebih lega, kelola keuangan tanpa sesak",
+  title: "NafasFin — Personal Financial Awareness",
   description:
-    "Webapp manajemen kesadaran finansial pribadi untuk Gen Z & Milenial: Daily Tracker, Subscription Vault, dan Receipt Scanner OCR.",
+    "Personal finance tracker with daily budget health, subscription audit, and in-memory receipt OCR.",
 };
 
 export const viewport: Viewport = {
@@ -33,7 +33,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${ibmPlexSans.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`${ibmPlexSans.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <body className="min-h-screen bg-white font-sans text-slate-800 antialiased dark:bg-zinc-700 dark:text-gray-100">
         {children}
       </body>

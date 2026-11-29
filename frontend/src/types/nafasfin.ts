@@ -1,6 +1,26 @@
-export type BillingCycle = "weekly" | "monthly" | "yearly";
+export type BillingCycle =
+  | "monthly"
+  | "bimonthly"
+  | "quarterly"
+  | "semiannual"
+  | "yearly";
 export type ExpenseSource = "manual" | "ocr";
 export type BudgetHealth = "lega" | "waspada" | "sesak";
+export type CategoryKind = "expense" | "subscription";
+
+export interface CategoryItem {
+  id: number;
+  name: string;
+  kind: CategoryKind;
+  color: string;
+  created_at: string;
+}
+
+export interface CategoryCreatePayload {
+  name: string;
+  kind: CategoryKind;
+  color: string;
+}
 
 export interface ReceiptItem {
   name: string;
@@ -104,4 +124,30 @@ export interface OcrExtractResponse {
   raw_text: string;
   engine_used: string;
   privacy_notice: string;
+}
+
+export interface AiConfig {
+  provider: string;
+  base_url: string;
+  model: string;
+  has_api_key: boolean;
+  api_key_masked: string;
+  updated_at: string;
+}
+
+export interface AiConfigUpdatePayload {
+  provider: string;
+  base_url: string;
+  model: string;
+  api_key?: string;
+  clear_api_key?: boolean;
+}
+
+export interface AiInsight {
+  headline: string;
+  summary: string;
+  findings: string[];
+  recommendations: string[];
+  model_used: string;
+  generated_at: string;
 }

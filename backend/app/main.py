@@ -4,19 +4,29 @@ from __future__ import annotations
 
 import json
 import os
+import re
 from contextlib import asynccontextmanager
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 
+import httpx
 from fastapi import Depends, FastAPI, File, HTTPException, Response, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 
 from .auth import get_current_user_id
-from .database import get_connection, init_db, reset_to_seed_data
+from .database import ensure_default_categories, get_connection, init_db, reset_to_seed_data
 from .ocr_service import extract_receipt_from_bytes, generate_sample_receipt_png
 from .schemas import (
+    AiAnalyzeRequest,
+    AiConfigIn,
+    AiConfigOut,
+    AiInsightOut,
     BudgetSettingsIn,
     BudgetSettingsOut,
+    CategoryCreate,
+    CategoryKind,
+    CategoryOut,
     CategoryTotal,
+    CategoryUpdate,
     DailySpendPoint,
     DashboardSummary,
     ExpenseCreate,
@@ -75,17 +85,20 @@ def _row_to_expense(row) -> ExpenseOut:
     )
 
 
+CYCLE_ANNUAL_MULTIPLIER: dict[str, int] = {
+    "monthly": 12,
+    "bimonthly": 6,
+    "quarterly": 4,
+    "semiannual": 2,
+    "yearly": 1,
+}
+
+
 def _compute_annual_and_monthly(cost: int, cycle: str) -> tuple[int, int]:
-    if cycle == "weekly":
-        annual = cost * 52
-        monthly = round(annual / 12)
-        return annual, monthly
-    if cycle == "yearly":
-        annual = cost
-        monthly = round(cost / 12)
-        return annual, monthly
-    # monthly
-    return cost * 12, cost
+    multiplier = CYCLE_ANNUAL_MULTIPLIER.get(cycle, 12)
+    annual = cost * multiplier
+    monthly = cost if cycle == "monthly" else round(annual / 12)
+    return annual, monthly
 
 
 def _row_to_subscription(row) -> SubscriptionOut:
@@ -464,3 +477,331 @@ def reset_demo_data(user_id: str = Depends(get_current_user_id)) -> DashboardSum
     """Restore simulation dataset for the current user only."""
     reset_to_seed_data(user_id)
     return get_dashboard_summary(user_id)
+
+
+@app.get("/api/categories", response_model=list[CategoryOut])
+def list_categories(
+    kind: CategoryKind | None = None,
+    user_id: str = Depends(get_current_user_id),
+) -> list[CategoryOut]:
+    with get_connection() as conn:
+        ensure_default_categories(conn, user_id)
+        if kind:
+            rows = conn.execute(
+                "SELECT id, name, kind, color, created_at FROM categories WHERE user_id = ? AND kind = ? ORDER BY id ASC",
+                (user_id, kind),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                "SELECT id, name, kind, color, created_at FROM categories WHERE user_id = ? ORDER BY kind ASC, id ASC",
+                (user_id,),
+            ).fetchall()
+    return [CategoryOut(**dict(r)) for r in rows]
+
+
+@app.post("/api/categories", response_model=CategoryOut, status_code=201)
+def create_category(
+    payload: CategoryCreate,
+    user_id: str = Depends(get_current_user_id),
+) -> CategoryOut:
+    name = payload.name.strip()
+    color = payload.color.strip()
+    with get_connection() as conn:
+        ensure_default_categories(conn, user_id)
+        dup = conn.execute(
+            "SELECT id FROM categories WHERE user_id = ? AND kind = ? AND LOWER(name) = LOWER(?)",
+            (user_id, payload.kind, name),
+        ).fetchone()
+        if dup is not None:
+            raise HTTPException(status_code=409, detail="Category already exists.")
+        cursor = conn.execute(
+            "INSERT INTO categories (user_id, name, kind, color) VALUES (?, ?, ?, ?)",
+            (user_id, name, payload.kind, color),
+        )
+        row = conn.execute(
+            "SELECT id, name, kind, color, created_at FROM categories WHERE id = ? AND user_id = ?",
+            (cursor.lastrowid, user_id),
+        ).fetchone()
+    return CategoryOut(**dict(row))
+
+
+@app.put("/api/categories/{cat_id}", response_model=CategoryOut)
+def update_category(
+    cat_id: int,
+    payload: CategoryUpdate,
+    user_id: str = Depends(get_current_user_id),
+) -> CategoryOut:
+    with get_connection() as conn:
+        existing = conn.execute(
+            "SELECT * FROM categories WHERE id = ? AND user_id = ?",
+            (cat_id, user_id),
+        ).fetchone()
+        if existing is None:
+            raise HTTPException(status_code=404, detail="Category not found.")
+
+        new_name = payload.name.strip() if payload.name is not None else existing["name"]
+        new_color = payload.color.strip() if payload.color is not None else existing["color"]
+        if new_name.lower() != existing["name"].lower():
+            dup = conn.execute(
+                "SELECT id FROM categories WHERE user_id = ? AND kind = ? AND LOWER(name) = LOWER(?) AND id != ?",
+                (user_id, existing["kind"], new_name, cat_id),
+            ).fetchone()
+            if dup is not None:
+                raise HTTPException(status_code=409, detail="Category name already exists.")
+
+        conn.execute(
+            "UPDATE categories SET name = ?, color = ? WHERE id = ? AND user_id = ?",
+            (new_name, new_color, cat_id, user_id),
+        )
+        if new_name != existing["name"]:
+            target_table = "expenses" if existing["kind"] == "expense" else "subscriptions"
+            conn.execute(
+                f"UPDATE {target_table} SET category = ? WHERE user_id = ? AND category = ?",
+                (new_name, user_id, existing["name"]),
+            )
+
+        row = conn.execute(
+            "SELECT id, name, kind, color, created_at FROM categories WHERE id = ? AND user_id = ?",
+            (cat_id, user_id),
+        ).fetchone()
+    return CategoryOut(**dict(row))
+
+
+@app.delete("/api/categories/{cat_id}", status_code=204)
+def delete_category(
+    cat_id: int,
+    user_id: str = Depends(get_current_user_id),
+) -> Response:
+    with get_connection() as conn:
+        cursor = conn.execute(
+            "DELETE FROM categories WHERE id = ? AND user_id = ?",
+            (cat_id, user_id),
+        )
+        if cursor.rowcount == 0:
+            raise HTTPException(status_code=404, detail="Category not found.")
+    return Response(status_code=204)
+
+
+def _mask_api_key(raw: str) -> str:
+    if not raw:
+        return ""
+    if len(raw) <= 8:
+        return "••••"
+    return f"{raw[:4]}••••{raw[-4:]}"
+
+
+def _get_or_create_ai_config(conn, user_id: str):
+    row = conn.execute("SELECT * FROM ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+    if row is None:
+        conn.execute("INSERT INTO ai_settings (user_id) VALUES (?)", (user_id,))
+        row = conn.execute("SELECT * FROM ai_settings WHERE user_id = ?", (user_id,)).fetchone()
+    return row
+
+
+@app.get("/api/insights/config", response_model=AiConfigOut)
+def get_ai_config(user_id: str = Depends(get_current_user_id)) -> AiConfigOut:
+    with get_connection() as conn:
+        row = _get_or_create_ai_config(conn, user_id)
+    api_key = row["api_key"] or ""
+    return AiConfigOut(
+        provider=row["provider"],
+        base_url=row["base_url"],
+        model=row["model"],
+        has_api_key=bool(api_key),
+        api_key_masked=_mask_api_key(api_key),
+        updated_at=row["updated_at"],
+    )
+
+
+@app.put("/api/insights/config", response_model=AiConfigOut)
+def update_ai_config(
+    payload: AiConfigIn,
+    user_id: str = Depends(get_current_user_id),
+) -> AiConfigOut:
+    with get_connection() as conn:
+        existing = _get_or_create_ai_config(conn, user_id)
+        if payload.clear_api_key:
+            next_key = ""
+        elif payload.api_key is not None and payload.api_key.strip():
+            next_key = payload.api_key.strip()
+        else:
+            next_key = existing["api_key"] or ""
+
+        conn.execute(
+            """
+            UPDATE ai_settings
+            SET provider = ?, base_url = ?, model = ?, api_key = ?, updated_at = CURRENT_TIMESTAMP
+            WHERE user_id = ?
+            """,
+            (
+                payload.provider.strip(),
+                payload.base_url.strip().rstrip("/"),
+                payload.model.strip(),
+                next_key,
+                user_id,
+            ),
+        )
+        row = _get_or_create_ai_config(conn, user_id)
+
+    api_key = row["api_key"] or ""
+    return AiConfigOut(
+        provider=row["provider"],
+        base_url=row["base_url"],
+        model=row["model"],
+        has_api_key=bool(api_key),
+        api_key_masked=_mask_api_key(api_key),
+        updated_at=row["updated_at"],
+    )
+
+
+def _extract_json_block(text: str) -> dict | None:
+    cleaned = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, re.DOTALL)
+    if fence:
+        cleaned = fence.group(1)
+    try:
+        parsed = json.loads(cleaned)
+        return parsed if isinstance(parsed, dict) else None
+    except Exception:
+        start = cleaned.find("{")
+        end = cleaned.rfind("}")
+        if start != -1 and end > start:
+            try:
+                parsed = json.loads(cleaned[start : end + 1])
+                return parsed if isinstance(parsed, dict) else None
+            except Exception:
+                return None
+        return None
+
+
+@app.post("/api/insights/analyze", response_model=AiInsightOut)
+async def analyze_finances_with_ai(
+    payload: AiAnalyzeRequest,
+    user_id: str = Depends(get_current_user_id),
+) -> AiInsightOut:
+    with get_connection() as conn:
+        cfg = _get_or_create_ai_config(conn, user_id)
+
+    base_url = (cfg["base_url"] or "https://api.openai.com/v1").rstrip("/")
+    model = cfg["model"] or "gpt-4o-mini"
+    api_key = cfg["api_key"] or ""
+    is_local = "localhost" in base_url or "127.0.0.1" in base_url
+
+    if not api_key and not is_local:
+        raise HTTPException(
+            status_code=400,
+            detail="Please save your AI API key in the configuration panel before running an analysis.",
+        )
+
+    summary = get_dashboard_summary(user_id)
+    subs = list_subscriptions(user_id)
+    snapshot = {
+        "currency": "IDR",
+        "monthly_budget": summary.monthly_budget,
+        "daily_budget": summary.daily_budget,
+        "spent_today": summary.spent_today,
+        "spent_this_month": summary.spent_this_month,
+        "remaining_month": summary.remaining_month,
+        "month_usage_percent": summary.month_usage_percent,
+        "budget_health": summary.budget_health,
+        "active_subscriptions_count": subs.active_count,
+        "monthly_subscription_total": subs.monthly_equivalent_total,
+        "annual_subscription_total": subs.annual_total,
+        "category_breakdown": [c.model_dump() for c in summary.category_breakdown],
+        "subscriptions": [
+            {
+                "name": s.name,
+                "category": s.category,
+                "cost": s.cost,
+                "cycle": s.billing_cycle,
+                "annual_cost": s.annual_cost,
+                "active": s.active,
+            }
+            for s in subs.items[:15]
+        ],
+        "recent_expenses": [
+            {
+                "merchant": e.merchant,
+                "amount": e.amount,
+                "category": e.category,
+                "date": e.expense_date,
+            }
+            for e in summary.recent_expenses[:12]
+        ],
+    }
+
+    system_prompt = (
+        "You are a concise, practical personal finance analyst for NafasFin. "
+        "Respond strictly in valid JSON with keys: "
+        '"headline" (string, max 12 words), '
+        '"summary" (string, 2-3 sentences), '
+        '"findings" (array of 3-4 short strings citing exact IDR numbers from the data), '
+        '"recommendations" (array of 3 actionable short strings). '
+        "Write in natural English."
+    )
+    user_prompt = (
+        f"Analysis focus: {payload.focus.strip() or 'general'}.\n"
+        f"Financial snapshot:\n{json.dumps(snapshot, ensure_ascii=False)}"
+    )
+
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+
+    endpoint = f"{base_url}/chat/completions"
+    body = {
+        "model": model,
+        "messages": [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_prompt},
+        ],
+        "temperature": 0.4,
+    }
+
+    try:
+        async with httpx.AsyncClient(timeout=45.0) as client:
+            resp = await client.post(endpoint, headers=headers, json=body)
+    except httpx.RequestError as exc:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to reach AI provider ({base_url}): {exc}",
+        ) from exc
+
+    if resp.status_code >= 400:
+        detail_msg = resp.text[:300]
+        try:
+            err_json = resp.json()
+            detail_msg = err_json.get("error", {}).get("message") or detail_msg
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=502,
+            detail=f"AI provider error ({resp.status_code}): {detail_msg}",
+        )
+
+    try:
+        data = resp.json()
+        content = data["choices"][0]["message"]["content"]
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="Unexpected response format from AI provider.") from exc
+
+    parsed = _extract_json_block(content)
+    now_iso = datetime.now(timezone.utc).isoformat()
+    if parsed:
+        return AiInsightOut(
+            headline=str(parsed.get("headline") or "Financial Analysis Complete"),
+            summary=str(parsed.get("summary") or content[:400]),
+            findings=[str(x) for x in (parsed.get("findings") or [])][:5],
+            recommendations=[str(x) for x in (parsed.get("recommendations") or [])][:5],
+            model_used=model,
+            generated_at=now_iso,
+        )
+
+    return AiInsightOut(
+        headline="AI Financial Analysis",
+        summary=content.strip()[:600],
+        findings=[],
+        recommendations=[],
+        model_used=model,
+        generated_at=now_iso,
+    )

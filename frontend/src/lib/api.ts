@@ -1,4 +1,10 @@
 import type {
+  AiConfig,
+  AiConfigUpdatePayload,
+  AiInsight,
+  CategoryCreatePayload,
+  CategoryItem,
+  CategoryKind,
   DashboardSummary,
   Expense,
   ExpenseCreatePayload,
@@ -63,7 +69,7 @@ async function authedFetch(path: string, init?: RequestInit): Promise<Response> 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await authedFetch(path, init);
   if (!res.ok) {
-    let message = `Permintaan gagal (${res.status})`;
+    let message = `Request failed (${res.status})`;
     try {
       const errBody = await res.json();
       if (errBody?.detail) {
@@ -93,7 +99,7 @@ export function formatRupiah(amount: number): string {
 export function formatDateId(isoDate: string): string {
   const parsed = new Date(`${isoDate}T00:00:00`);
   if (Number.isNaN(parsed.getTime())) return isoDate;
-  return new Intl.DateTimeFormat("id-ID", {
+  return new Intl.DateTimeFormat("en-GB", {
     day: "numeric",
     month: "short",
     year: "numeric",
@@ -168,11 +174,47 @@ export const api = {
 
   fetchSampleReceiptFile: async (): Promise<File> => {
     const res = await authedFetch("/api/receipts/sample");
-    if (!res.ok) throw new Error("Gagal mengunduh contoh struk.");
+    if (!res.ok) throw new Error("Failed to load sample receipt.");
     const blob = await res.blob();
-    return new File([blob], "contoh-struk-kopi-kenangan.png", { type: "image/png" });
+    return new File([blob], "sample-receipt.png", { type: "image/png" });
   },
 
   resetDemoData: () =>
     request<DashboardSummary>("/api/demo/reset", { method: "POST" }),
+
+  listCategories: (kind?: CategoryKind) =>
+    request<CategoryItem[]>(`/api/categories${kind ? `?kind=${kind}` : ""}`),
+
+  createCategory: (payload: CategoryCreatePayload) =>
+    request<CategoryItem>("/api/categories", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  updateCategory: (id: number, payload: { name?: string; color?: string }) =>
+    request<CategoryItem>(`/api/categories/${id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  deleteCategory: (id: number) =>
+    request<void>(`/api/categories/${id}`, { method: "DELETE" }),
+
+  getAiConfig: () => request<AiConfig>("/api/insights/config"),
+
+  updateAiConfig: (payload: AiConfigUpdatePayload) =>
+    request<AiConfig>("/api/insights/config", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }),
+
+  analyzeInsights: (focus: string) =>
+    request<AiInsight>("/api/insights/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ focus }),
+    }),
 };

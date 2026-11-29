@@ -7,8 +7,60 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-BillingCycle = Literal["weekly", "monthly", "yearly"]
+BillingCycle = Literal[
+    "monthly", "bimonthly", "quarterly", "semiannual", "yearly"
+]
 ExpenseSource = Literal["manual", "ocr"]
+CategoryKind = Literal["expense", "subscription"]
+
+
+class CategoryCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=60)
+    kind: CategoryKind = "expense"
+    color: str = Field(default="#5156be", min_length=4, max_length=20)
+
+
+class CategoryUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1, max_length=60)
+    color: str | None = Field(default=None, min_length=4, max_length=20)
+
+
+class CategoryOut(BaseModel):
+    id: int
+    name: str
+    kind: CategoryKind
+    color: str
+    created_at: str
+
+
+class AiConfigIn(BaseModel):
+    provider: str = Field(default="openai", min_length=1, max_length=40)
+    base_url: str = Field(default="https://api.openai.com/v1", min_length=1, max_length=300)
+    model: str = Field(default="gpt-4o-mini", min_length=1, max_length=120)
+    api_key: str | None = Field(default=None, max_length=500)
+    clear_api_key: bool = False
+
+
+class AiConfigOut(BaseModel):
+    provider: str
+    base_url: str
+    model: str
+    has_api_key: bool
+    api_key_masked: str
+    updated_at: str
+
+
+class AiAnalyzeRequest(BaseModel):
+    focus: str = Field(default="general", max_length=300)
+
+
+class AiInsightOut(BaseModel):
+    headline: str
+    summary: str
+    findings: list[str]
+    recommendations: list[str]
+    model_used: str
+    generated_at: str
 
 
 class ReceiptItem(BaseModel):

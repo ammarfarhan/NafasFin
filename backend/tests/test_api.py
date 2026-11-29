@@ -175,3 +175,105 @@ def test_legacy_data_claimed_by_first_user_only(tmp_path: Path, monkeypatch: pyt
     owners = {row[0] for row in conn.execute("SELECT DISTINCT user_id FROM expenses").fetchall()}
     conn.close()
     assert owners == {"first-user"}
+
+
+def test_categories_crud_and_rename_sync(client: TestClient):
+    """Categories CRUD seeds defaults, creates, renames (syncing expenses), and deletes."""
+    initial = client.get("/api/categories").json()
+    assert len(initial) >= 10
+
+    created = client.post(
+        "/api/categories",
+        json={"name": "Fitness", "kind": "expense", "color": "#2ab57d"},
+    )
+    assert created.status_code == 201
+    cat_id = created.json()["id"]
+
+    exp = client.post(
+        "/api/expenses",
+        json={
+            "merchant": "Gym",
+            "amount": 150000,
+            "category": "Fitness",
+            "expense_date": date.today().isoformat(),
+        },
+    ).json()
+
+    renamed = client.put(f"/api/categories/{cat_id}", json={"name": "Gym & Fitness"})
+    assert renamed.status_code == 200
+    assert renamed.json()["name"] == "Gym & Fitness"
+
+    exps = client.get("/api/expenses").json()
+    assert any(e["id"] == exp["id"] and e["category"] == "Gym & Fitness" for e in exps)
+
+    deleted = client.delete(f"/api/categories/{cat_id}")
+    assert deleted.status_code == 204
+
+
+def test_expanded_billing_cycles(client: TestClient):
+    """2-month, 3-month, and 6-month billing cycles compute annual costs accurately."""
+    due = (date.today() + timedelta(days=10)).isoformat()
+    r1 = client.post(
+        "/api/subscriptions",
+        json={
+            "name": "Quarterly Tool",
+            "category": "Desain & Tools",
+            "cost": 100000,
+            "billing_cycle": "quarterly",
+            "next_due_date": due,
+            "active": True,
+        },
+    )
+    assert r1.status_code == 201
+    assert r1.json()["annual_cost"] == 400000
+
+    r2 = client.post(
+        "/api/subscriptions",
+        json={
+            "name": "Bimonthly Gym",
+            "category": "Olahraga & Gaya Hidup",
+            "cost": 50000,
+            "billing_cycle": "bimonthly",
+            "next_due_date": due,
+            "active": True,
+        },
+    )
+    assert r2.status_code == 201
+    assert r2.json()["annual_cost"] == 300000
+
+
+def test_ai_insights_config_and_missing_key(client: TestClient):
+    """AI config masks API key and analyze rejects cloud requests without a saved key."""
+    cfg0 = client.get("/api/insights/config").json()
+    assert cfg0["has_api_key"] is False
+    assert cfg0["api_key_masked"] == ""
+
+    no_key_resp = client.post("/api/insights/analyze", json={"focus": "general"})
+    assert no_key_resp.status_code == 400
+
+    saved = client.put(
+        "/api/insights/config",
+        json={
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "api_key": "sk-test-secret-9876",
+        },
+    )
+    assert saved.status_code == 200
+    body = saved.json()
+    assert body["has_api_key"] is True
+    assert body["api_key_masked"] == "sk-t••••9876"
+    assert "sk-test-secret-9876" not in str(body)
+
+    cleared = client.put(
+        "/api/insights/config",
+        json={
+            "provider": "openai",
+            "base_url": "https://api.openai.com/v1",
+            "model": "gpt-4o-mini",
+            "clear_api_key": True,
+        },
+    )
+    assert cleared.status_code == 200
+    assert cleared.json()["has_api_key"] is False

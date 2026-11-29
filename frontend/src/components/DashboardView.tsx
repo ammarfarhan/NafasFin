@@ -24,24 +24,24 @@ interface DashboardViewProps {
 
 const HEALTH_META = {
   lega: {
-    label: "Dompet Lega",
-    desc: "Pengeluaran harian dan bulananmu masih terkendali dengan ruang napas yang nyaman.",
+    label: "Healthy",
+    desc: "Your daily and monthly spending is well within your budget limits.",
     badgeClass: "bg-green-500/15 text-green-700 border-green-500/30 dark:text-green-300",
     barClass: "bg-violet-500",
     ringClass: "border-[#e9e9ef] bg-white dark:border-zinc-600 dark:bg-zinc-800",
     icon: Wind,
   },
   waspada: {
-    label: "Mulai Waspada",
-    desc: "Anggaran sudah terpakai lebih dari 70%. Rem jajan kecil dan cek langganan rutin.",
+    label: "Watch Out",
+    desc: "You have used over 70% of your budget. Ease up on small purchases and review subscriptions.",
     badgeClass: "bg-amber-500/15 text-amber-700 border-amber-500/30 dark:text-amber-300",
     barClass: "bg-amber-500",
     ringClass: "border-amber-300/70 bg-amber-50/30 dark:border-amber-500/40 dark:bg-zinc-800",
     icon: AlertTriangle,
   },
   sesak: {
-    label: "Anggaran Sesak",
-    desc: "Pengeluaran mendekati atau melewati batas anggaran! Prioritaskan kebutuhan pokok.",
+    label: "Over Limit",
+    desc: "Spending is near or above your budget limit. Prioritize essentials.",
     badgeClass: "bg-red-500/15 text-red-600 border-red-500/30 dark:text-red-300",
     barClass: "bg-red-500",
     ringClass: "border-red-300/70 bg-red-50/30 dark:border-red-500/40 dark:bg-zinc-800",
@@ -94,11 +94,11 @@ export function DashboardView({
                 Status: {health.label}
               </span>
               <span className="text-xs font-medium text-slate-500 dark:text-gray-300">
-                Indikator Kesadaran Finansial Real-time
+                Real-Time Budget Health
               </span>
             </div>
             <h2 className="text-2xl font-bold tracking-tight text-slate-800 dark:text-gray-100 sm:text-3xl">
-              Sisa Anggaran Bulan Ini:{" "}
+              Remaining Monthly Budget:{" "}
               <span
                 className={`font-mono tabular-nums ${
                   data.remaining_month < 0 ? "text-red-600 dark:text-red-400" : "text-violet-600 dark:text-violet-300"
@@ -121,7 +121,7 @@ export function DashboardView({
               className="inline-flex items-center gap-1.5 minia-btn-secondary px-4 py-2.5"
             >
               <Pencil className="h-4 w-4 text-slate-500 dark:text-gray-300" />
-              Atur Batas Anggaran
+              Edit Budget Limits
             </button>
             <button
               type="button"
@@ -129,7 +129,7 @@ export function DashboardView({
               className="inline-flex items-center gap-1.5 rounded-xl bg-violet-500 px-4 py-2.5 text-sm font-medium text-white shadow-sm shadow-violet-200 transition hover:bg-violet-600 dark:shadow-none"
             >
               <Receipt className="h-4 w-4" />
-              Catat / Scan Struk
+              Add Expense / Scan Receipt
             </button>
           </div>
         </div>
@@ -142,7 +142,7 @@ export function DashboardView({
           >
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-500 dark:text-gray-300">
-                Batas Anggaran Bulanan (Rp)
+                Monthly Budget Limit (IDR)
               </label>
               <input
                 type="number"
@@ -156,7 +156,7 @@ export function DashboardView({
             </div>
             <div>
               <label className="mb-1 block text-xs font-semibold text-slate-500 dark:text-gray-300">
-                Batas Anggaran Harian (Rp)
+                Daily Budget Limit (IDR)
               </label>
               <input
                 type="number"
@@ -174,14 +174,14 @@ export function DashboardView({
                 disabled={savingBudget}
                 className="flex-1 rounded-lg bg-violet-500 px-4 py-2 text-sm font-medium text-white transition hover:bg-violet-600 disabled:opacity-50"
               >
-                {savingBudget ? "Menyimpan..." : "Simpan Batas"}
+                {savingBudget ? "Saving..." : "Save Limits"}
               </button>
               <button
                 type="button"
                 onClick={() => setEditingBudget(false)}
                 className="rounded-lg border border-[#e9e9ef] dark:border-zinc-600 px-3 py-2 text-sm font-medium text-slate-500 dark:text-gray-300 hover:bg-[#fbfaff] dark:bg-zinc-700/40"
               >
-                Batal
+                Cancel
               </button>
             </div>
           </form>
@@ -191,14 +191,14 @@ export function DashboardView({
         <div className="mt-6 grid gap-4 sm:grid-cols-2">
           <div className="rounded-[0.35rem] border border-[#e9e9ef] bg-[#fbfaff] p-4 dark:border-zinc-600 dark:bg-zinc-700/50">
             <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-gray-300">
-              <span>Pemakaian Anggaran Hari Ini</span>
+              <span>Today's Budget Usage</span>
               <span className="font-mono tabular-nums text-slate-800 dark:text-gray-100">
                 {data.today_usage_percent}%
               </span>
             </div>
             <div
               role="progressbar"
-              aria-label="Pemakaian anggaran hari ini"
+              aria-label="Today's budget usage"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.min(Math.round(data.today_usage_percent), 100)}
@@ -217,13 +217,13 @@ export function DashboardView({
             </div>
             <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-gray-300">
               <span>
-                Terpakai:{" "}
+                Spent:{" "}
                 <strong className="font-mono text-slate-800 dark:text-gray-100">
                   {formatRupiah(data.spent_today)}
                 </strong>
               </span>
               <span>
-                Batas:{" "}
+                Limit:{" "}
                 <strong className="font-mono text-slate-800 dark:text-gray-100">
                   {formatRupiah(data.daily_budget)}
                 </strong>
@@ -233,14 +233,14 @@ export function DashboardView({
 
           <div className="rounded-[0.35rem] border border-[#e9e9ef] bg-[#fbfaff] p-4 dark:border-zinc-600 dark:bg-zinc-700/50">
             <div className="mb-2 flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-gray-300">
-              <span>Pemakaian Anggaran Bulan Ini</span>
+              <span>Monthly Budget Usage</span>
               <span className="font-mono tabular-nums text-slate-800 dark:text-gray-100">
                 {data.month_usage_percent}%
               </span>
             </div>
             <div
               role="progressbar"
-              aria-label="Pemakaian anggaran bulan ini"
+              aria-label="Monthly budget usage"
               aria-valuemin={0}
               aria-valuemax={100}
               aria-valuenow={Math.min(Math.round(data.month_usage_percent), 100)}
@@ -253,13 +253,13 @@ export function DashboardView({
             </div>
             <div className="mt-2 flex justify-between text-xs text-slate-500 dark:text-gray-300">
               <span>
-                Terpakai:{" "}
+                Spent:{" "}
                 <strong className="font-mono text-slate-800 dark:text-gray-100">
                   {formatRupiah(data.spent_this_month)}
                 </strong>
               </span>
               <span>
-                Batas:{" "}
+                Limit:{" "}
                 <strong className="font-mono text-slate-800 dark:text-gray-100">
                   {formatRupiah(data.monthly_budget)}
                 </strong>
@@ -274,7 +274,7 @@ export function DashboardView({
         <div className="minia-card minia-card-body">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-300">
-              Keluar Hari Ini
+              Spent Today
             </span>
             <Wallet className="h-4 w-4 text-violet-500 dark:text-violet-300" />
           </div>
@@ -282,7 +282,7 @@ export function DashboardView({
             {formatRupiah(data.spent_today)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-gray-300">
-            Sisa jatah harian:{" "}
+            Daily remaining:{" "}
             <span
               className={`font-mono font-semibold ${
                 data.remaining_today < 0 ? "text-red-600 dark:text-red-400" : "text-violet-600 dark:text-violet-300"
@@ -296,7 +296,7 @@ export function DashboardView({
         <div className="minia-card minia-card-body">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-300">
-              Total Bulan Ini
+              Spent This Month
             </span>
             <TrendingUp className="h-4 w-4 text-sky-500 dark:text-sky-300" />
           </div>
@@ -304,14 +304,14 @@ export function DashboardView({
             {formatRupiah(data.spent_this_month)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-gray-300">
-            Dari batas {formatRupiah(data.monthly_budget)}
+            Of {formatRupiah(data.monthly_budget)} limit
           </p>
         </div>
 
         <div className="minia-card minia-card-body">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-300">
-              Langganan / Bulan
+              Subscriptions / Mo
             </span>
             <CalendarClock className="h-4 w-4 text-violet-500 dark:text-violet-300" />
           </div>
@@ -319,14 +319,14 @@ export function DashboardView({
             {formatRupiah(data.monthly_subscription_total)}
           </p>
           <p className="mt-1 text-xs text-slate-500 dark:text-gray-300">
-            {data.active_subscriptions_count} layanan aktif berulang
+            {data.active_subscriptions_count} active recurring plans
           </p>
         </div>
 
         <div className="minia-card minia-card-body">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-gray-300">
-              Bocor Halus / Tahun
+              Annualized Subs
             </span>
             <Sparkles className="h-4 w-4 text-amber-500" />
           </div>
@@ -338,7 +338,7 @@ export function DashboardView({
             onClick={() => onNavigate("subscriptions")}
             className="mt-1 inline-flex items-center gap-1 text-xs font-semibold text-violet-600 dark:text-violet-300 hover:text-violet-600 dark:text-violet-300"
           >
-            Audit langganan <ArrowRight className="h-3 w-3" />
+            Audit subscriptions <ArrowRight className="h-3 w-3" />
           </button>
         </div>
       </section>
@@ -350,17 +350,17 @@ export function DashboardView({
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">
-                Tren Pengeluaran 7 Hari Terakhir
+                7-Day Spending Trend
               </h3>
               <p className="text-xs text-slate-500 dark:text-gray-300">
-                Garis putus-putus menandakan batas harian ({formatRupiah(data.daily_budget)})
+                Dashed line indicates daily limit ({formatRupiah(data.daily_budget)})
               </p>
             </div>
           </div>
 
           <div
             role="group"
-            aria-label="Grafik batang pengeluaran 7 hari terakhir"
+            aria-label="7-day spending bar chart"
             className="relative mt-6 flex h-52 items-end gap-2 border-b border-[#e9e9ef] dark:border-zinc-600 pb-2 sm:gap-4"
           >
             {/* Daily Budget Reference Line */}
@@ -371,7 +371,7 @@ export function DashboardView({
               }}
             >
               <span className="absolute -top-5 right-0 rounded bg-amber-50 px-1.5 py-0.5 font-mono text-xs font-semibold text-amber-700">
-                Batas {formatRupiah(data.daily_budget)}
+                Limit {formatRupiah(data.daily_budget)}
               </span>
             </div>
 
@@ -383,7 +383,7 @@ export function DashboardView({
                   key={point.date}
                   tabIndex={0}
                   role="img"
-                  aria-label={`${point.label}: ${formatRupiah(point.total)}${overDaily ? ", melebihi batas harian" : ""}`}
+                  aria-label={`${point.label}: ${formatRupiah(point.total)}${overDaily ? ", over daily limit" : ""}`}
                   className="group relative flex h-full flex-1 flex-col items-center justify-end rounded-md focus-visible:bg-violet-50 dark:focus-visible:bg-violet-500/15"
                 >
                   <div className="pointer-events-none absolute -top-7 z-10 hidden whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 font-mono text-xs text-white shadow group-hover:block group-focus-visible:block">
@@ -418,15 +418,15 @@ export function DashboardView({
 
         {/* Category Breakdown */}
         <div className="minia-card minia-card-body lg:col-span-2">
-          <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">Pos Pengeluaran Bulan Ini</h3>
+          <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">Monthly Category Breakdown</h3>
           <p className="text-xs text-slate-500 dark:text-gray-300">
-            Deteksi kebocoran kecil harian berdasarkan kategori
+            Spot where your money goes each month
           </p>
 
           <div className="mt-5 space-y-4">
             {data.category_breakdown.length === 0 ? (
               <p className="rounded-xl bg-[#fbfaff] dark:bg-zinc-700/40 p-4 text-center text-sm text-slate-500 dark:text-gray-300">
-                Belum ada pengeluaran tercatat bulan ini.
+                No expenses recorded this month.
               </p>
             ) : (
               data.category_breakdown.map((cat) => (
@@ -457,23 +457,23 @@ export function DashboardView({
           <div className="mb-4 flex items-center justify-between">
             <div>
               <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">
-                Tagihan Langganan Terdekat
+                Upcoming Subscriptions
               </h3>
-              <p className="text-xs text-slate-500 dark:text-gray-300">Jatuh tempo dalam 7 hari ke depan</p>
+              <p className="text-xs text-slate-500 dark:text-gray-300">Due within the next 7 days</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate("subscriptions")}
               className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-violet-600 dark:text-violet-300 hover:underline"
             >
-              Lihat Semua
+              View All
             </button>
           </div>
 
           {data.upcoming_subscriptions.length === 0 ? (
             <div className="flex items-center gap-3 rounded-xl border border-green-500/30 bg-green-500/10 p-4 text-sm text-green-700 dark:text-green-300">
               <CheckCircle2 className="h-5 w-5 shrink-0 text-violet-500 dark:text-violet-300" />
-              <span>Tidak ada tagihan langganan yang jatuh tempo dalam 7 hari ke depan.</span>
+              <span>No subscriptions due in the next 7 days.</span>
             </div>
           ) : (
             <div className="space-y-3">
@@ -485,7 +485,7 @@ export function DashboardView({
                   <div>
                     <p className="text-sm font-semibold text-slate-800 dark:text-gray-100">{sub.name}</p>
                     <p className="text-xs text-slate-500 dark:text-gray-300">
-                      Jatuh tempo: {formatDateId(sub.next_due_date)}
+                      Due: {formatDateId(sub.next_due_date)}
                     </p>
                   </div>
                   <div className="text-right">
@@ -500,8 +500,8 @@ export function DashboardView({
                       }`}
                     >
                       {sub.days_until_due <= 0
-                        ? "Hari ini / Lewat"
-                        : `${sub.days_until_due} hari lagi`}
+                        ? "Today / Overdue"
+                        : `In ${sub.days_until_due}d`}
                     </span>
                   </div>
                 </div>
@@ -514,21 +514,21 @@ export function DashboardView({
         <div className="minia-card minia-card-body">
           <div className="mb-4 flex items-center justify-between">
             <div>
-              <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">Transaksi Harian Terbaru</h3>
-              <p className="text-xs text-slate-500 dark:text-gray-300">Pengeluaran terbaru yang tercatat</p>
+              <h3 className="text-base font-bold text-slate-800 dark:text-gray-100">Recent Transactions</h3>
+              <p className="text-xs text-slate-500 dark:text-gray-300">Latest recorded expenses</p>
             </div>
             <button
               type="button"
               onClick={() => onNavigate("tracker")}
               className="inline-flex min-h-[44px] items-center px-1 text-xs font-semibold text-violet-600 dark:text-violet-300 hover:underline"
             >
-              Kelola Riwayat
+              Manage History
             </button>
           </div>
 
           {data.recent_expenses.length === 0 ? (
             <p className="rounded-xl bg-[#fbfaff] dark:bg-zinc-700/40 p-4 text-center text-sm text-slate-500 dark:text-gray-300">
-              Belum ada transaksi tercatat.
+              No transactions recorded yet.
             </p>
           ) : (
             <div className="divide-y divide-[#e9e9ef] dark:divide-zinc-600">
@@ -541,7 +541,7 @@ export function DashboardView({
                       </p>
                       {exp.source === "ocr" && (
                         <span className="shrink-0 rounded bg-sky-500/15 px-1.5 py-0.5 text-xs font-semibold text-sky-700 ring-1 ring-sky-500/30 dark:text-sky-300">
-                          OCR Struk
+                          OCR
                         </span>
                       )}
                     </div>

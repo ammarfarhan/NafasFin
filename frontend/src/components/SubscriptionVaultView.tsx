@@ -15,11 +15,13 @@ import type { BillingCycle, SubscriptionSummary } from "@/types/nafasfin";
 
 interface SubscriptionVaultViewProps {
   summary: SubscriptionSummary;
+  categories?: string[];
+  categoryColors?: Record<string, string>;
   onRefresh: () => Promise<void>;
   onNotify: (msg: string, tone?: "success" | "error") => void;
 }
 
-const SUB_CATEGORIES = [
+const DEFAULT_SUB_CATEGORIES = [
   "Musik & Hiburan",
   "Streaming Video",
   "Cloud & Produktivitas",
@@ -30,16 +32,24 @@ const SUB_CATEGORIES = [
 ];
 
 const CYCLE_LABELS: Record<BillingCycle, string> = {
-  weekly: "Mingguan",
-  monthly: "Bulanan",
-  yearly: "Tahunan",
+  monthly: "1 Month",
+  bimonthly: "2 Months",
+  quarterly: "3 Months",
+  semiannual: "6 Months",
+  yearly: "1 Year",
+};
+
+const CYCLE_MULTIPLIER: Record<BillingCycle, number> = {
+  monthly: 12,
+  bimonthly: 6,
+  quarterly: 4,
+  semiannual: 2,
+  yearly: 1,
 };
 
 function computeAnnual(cost: number, cycle: BillingCycle): number {
   if (!Number.isFinite(cost) || cost <= 0) return 0;
-  if (cycle === "weekly") return cost * 52;
-  if (cycle === "yearly") return cost;
-  return cost * 12;
+  return cost * (CYCLE_MULTIPLIER[cycle] ?? 12);
 }
 
 function defaultDueDate(): string {
@@ -53,9 +63,12 @@ function defaultDueDate(): string {
 
 export function SubscriptionVaultView({
   summary,
+  categories: propCategories,
+  categoryColors = {},
   onRefresh,
   onNotify,
 }: SubscriptionVaultViewProps) {
+  const categoryOptions = propCategories && propCategories.length > 0 ? propCategories : DEFAULT_SUB_CATEGORIES;
   const [name, setName] = useState("");
   const [category, setCategory] = useState("Musik & Hiburan");
   const [cost, setCost] = useState("");
@@ -93,7 +106,7 @@ export function SubscriptionVaultView({
     e.preventDefault();
     const numericCost = Number(cost);
     if (!name.trim() || !Number.isFinite(numericCost) || numericCost <= 0) {
-      onNotify("Isi nama layanan dan biaya langganan lebih dari 0.", "error");
+      onNotify("Please enter a service name and a cost greater than 0.", "error");
       return;
     }
 
@@ -113,9 +126,9 @@ export function SubscriptionVaultView({
       setCost("");
       setNotes("");
       setNextDueDate(defaultDueDate());
-      onNotify("Langganan berhasil ditambahkan ke Subscription Vault.");
+      onNotify("Subscription added to Subscription Vault.");
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Gagal menambah langganan.", "error");
+      onNotify(err instanceof Error ? err.message : "Failed to add subscription.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -127,11 +140,11 @@ export function SubscriptionVaultView({
       await onRefresh();
       onNotify(
         !currentActive
-          ? "Langganan diaktifkan kembali."
-          : "Langganan dijeda dari hitungan biaya aktif."
+          ? "Subscription resumed."
+          : "Subscription paused from active total."
       );
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Gagal memperbarui status.", "error");
+      onNotify(err instanceof Error ? err.message : "Failed to update status.", "error");
     }
   }
 
@@ -140,9 +153,9 @@ export function SubscriptionVaultView({
       await api.deleteSubscription(id);
       setSimulatedCanceledIds((prev) => prev.filter((x) => x !== id));
       await onRefresh();
-      onNotify("Langganan berhasil dihapus.");
+      onNotify("Subscription deleted.");
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Gagal menghapus langganan.", "error");
+      onNotify(err instanceof Error ? err.message : "Failed to delete subscription.", "error");
     }
   }
 
@@ -154,24 +167,23 @@ export function SubscriptionVaultView({
           <div className="space-y-2 lg:col-span-7">
             <span className="inline-flex items-center gap-1.5 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold text-white">
               <Calculator className="h-3.5 w-3.5" />
-              Kalkulator Akumulasi Biaya Subscription Tahunan
+              Annual Subscription Cost Calculator
             </span>
             <h2 className="text-2xl font-bold tracking-tight sm:text-3xl">
-              Total Biaya Langgananmu:{" "}
+              Total Annual Subscriptions:{" "}
               <span className="whitespace-nowrap">
                 <span className="font-mono text-green-200 tabular-nums">
                   {formatRupiah(summary.annual_total)}
                 </span>
-                <span className="text-base font-normal text-violet-100"> / tahun</span>
+                <span className="text-base font-normal text-violet-100"> / year</span>
               </span>
             </h2>
             <p className="text-sm text-violet-100">
-              Setara{" "}
+              Equivalent to{" "}
               <strong className="font-mono text-white">
-                {formatRupiah(summary.monthly_equivalent_total)}/bulan
+                {formatRupiah(summary.monthly_equivalent_total)}/mo
               </strong>{" "}
-              dari {summary.active_count} layanan aktif. Cek &quot;bocor halus&quot; yang jarang
-              terpakai di simulasi sebelah kanan.
+              across {summary.active_count} active plans. Audit unused subscriptions on the right.
             </p>
           </div>
 
@@ -179,7 +191,7 @@ export function SubscriptionVaultView({
             <div className="flex items-center justify-between text-xs font-semibold text-white">
               <span className="inline-flex items-center gap-1.5">
                 <Sparkles className="h-3.5 w-3.5" />
-                Simulasi Penghematan (Audit Bocor Halus)
+                Savings Simulator (Audit)
               </span>
               {simulatedCanceledIds.length > 0 && (
                 <button
@@ -194,21 +206,20 @@ export function SubscriptionVaultView({
 
             <div className="mt-3 grid grid-cols-2 gap-3">
               <div className="rounded-[0.3rem] bg-black/20 p-3">
-                <p className="text-xs text-violet-100/90">Potensi Hemat / Tahun</p>
+                <p className="text-xs text-violet-100/90">Potential Savings / Year</p>
                 <p className="mt-1 font-mono text-lg font-bold text-green-200 tabular-nums">
                   {formatRupiah(simulatedSavingsPerYear)}
                 </p>
               </div>
               <div className="rounded-[0.3rem] bg-black/20 p-3">
-                <p className="text-xs text-violet-100/90">Proyeksi Setelah Audit</p>
+                <p className="text-xs text-violet-100/90">Projected After Audit</p>
                 <p className="mt-1 font-mono text-lg font-bold text-white tabular-nums">
                   {formatRupiah(projectedAnnualAfterAudit)}
                 </p>
               </div>
             </div>
             <p className="mt-2.5 text-xs text-violet-100">
-              Centang &quot;Simulasi Berhenti&quot; pada daftar di bawah untuk menghitung
-              penghematan tahunan.
+              Check "Simulate Cancel" on any plan below to calculate your annual savings.
             </p>
           </div>
         </div>
@@ -218,19 +229,19 @@ export function SubscriptionVaultView({
       <div className="grid gap-6 lg:grid-cols-12">
         {/* Form Input Langganan */}
         <section className="minia-card p-6 lg:col-span-5">
-          <h3 className="text-lg font-bold text-slate-800 dark:text-gray-100">Tambah Langganan Layanan</h3>
+          <h3 className="text-lg font-bold text-slate-800 dark:text-gray-100">Add Subscription</h3>
           <p className="mt-1 text-xs text-slate-500 dark:text-gray-300">
-            Catat layanan streaming, cloud, aplikasi desain, atau membership rutin.
+            Track streaming, cloud storage, design tools, or recurring memberships.
           </p>
 
           <form onSubmit={handleSubmit} className="mt-5 space-y-4">
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
-                Nama Layanan *
+                Service Name *
               </label>
               <input
                 type="text"
-                placeholder="cth. Spotify Student, Netflix, iCloud+"
+                placeholder="e.g. Spotify, Netflix, iCloud+"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
@@ -241,12 +252,12 @@ export function SubscriptionVaultView({
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
-                  Biaya per Tagihan (Rp) *
+                  Cost per Cycle (IDR) *
                 </label>
                 <input
                   type="number"
                   min={1}
-                  placeholder="cth. 54000"
+                  placeholder="e.g. 54000"
                   value={cost}
                   onChange={(e) => setCost(e.target.value)}
                   className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 font-mono text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
@@ -256,16 +267,18 @@ export function SubscriptionVaultView({
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
-                  Siklus Tagihan
+                  Billing Cycle
                 </label>
                 <select
                   value={billingCycle}
                   onChange={(e) => setBillingCycle(e.target.value as BillingCycle)}
                   className="w-full rounded-xl border border-[#e9e9ef] dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
                 >
-                  <option value="monthly">Bulanan (x12/thn)</option>
-                  <option value="yearly">Tahunan (x1/thn)</option>
-                  <option value="weekly">Mingguan (x52/thn)</option>
+                  <option value="monthly">1 Month (x12/yr)</option>
+                  <option value="bimonthly">2 Months (x6/yr)</option>
+                  <option value="quarterly">3 Months (x4/yr)</option>
+                  <option value="semiannual">6 Months (x2/yr)</option>
+                  <option value="yearly">1 Year (x1/yr)</option>
                 </select>
               </div>
             </div>
@@ -273,14 +286,14 @@ export function SubscriptionVaultView({
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
-                  Kategori Layanan
+                  Category
                 </label>
                 <select
                   value={category}
                   onChange={(e) => setCategory(e.target.value)}
                   className="w-full rounded-xl border border-[#e9e9ef] dark:border-zinc-600 bg-white dark:bg-zinc-800 px-3.5 py-2.5 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
                 >
-                  {SUB_CATEGORIES.map((cat) => (
+                  {categoryOptions.map((cat) => (
                     <option key={cat} value={cat}>
                       {cat}
                     </option>
@@ -290,7 +303,7 @@ export function SubscriptionVaultView({
 
               <div>
                 <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
-                  Tanggal Jatuh Tempo Berikutnya
+                  Next Due Date
                 </label>
                 <input
                   type="date"
@@ -304,11 +317,11 @@ export function SubscriptionVaultView({
 
             <div>
               <label className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-gray-200">
-                Catatan (Opsional)
+                Notes (Optional)
               </label>
               <input
                 type="text"
-                placeholder="cth. Akun patungan 2 orang / perlu dicek bulan depan"
+                placeholder="e.g. Shared family plan / review next month"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
                 className="w-full rounded-xl border border-[#e9e9ef] bg-white px-3.5 py-2.5 dark:border-zinc-600 dark:bg-zinc-700/50 text-sm text-slate-800 dark:text-gray-100 focus:border-violet-400 focus:outline-none focus:ring-2 focus:ring-violet-500/20"
@@ -319,10 +332,10 @@ export function SubscriptionVaultView({
             <div className="rounded-[0.35rem] border border-violet-200 bg-violet-50/80 p-3.5 dark:border-violet-500/30 dark:bg-violet-500/15">
               <div className="flex items-center justify-between text-xs">
                 <span className="font-semibold text-violet-800 dark:text-violet-200">
-                  Estimasi Akumulasi Tahunan:
+                  Estimated Annual Cost:
                 </span>
                 <span className="font-mono text-sm font-bold text-violet-600 dark:text-violet-300">
-                  {formatRupiah(previewAnnualCost)} / tahun
+                  {formatRupiah(previewAnnualCost)} / year
                 </span>
               </div>
             </div>
@@ -333,7 +346,7 @@ export function SubscriptionVaultView({
               className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-violet-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-violet-600 disabled:opacity-50"
             >
               <Plus className="h-4 w-4" />
-              {submitting ? "Menyimpan..." : "Tambahkan ke Subscription Vault"}
+              {submitting ? "Saving..." : "Add to Subscription Vault"}
             </button>
           </form>
         </section>
@@ -343,17 +356,17 @@ export function SubscriptionVaultView({
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h3 className="text-lg font-bold text-slate-800 dark:text-gray-100">
-                Daftar Langganan ({summary.items.length})
+                Subscriptions ({summary.items.length})
               </h3>
               <p className="text-xs text-slate-500 dark:text-gray-300">
-                {summary.due_soon_count} langganan aktif akan jatuh tempo dalam 7 hari ke depan
+                {summary.due_soon_count} active subscriptions due within 7 days
               </p>
             </div>
           </div>
 
           {summary.items.length === 0 ? (
             <div className="rounded-xl bg-[#fbfaff] dark:bg-zinc-700/50 p-6 text-center text-sm text-slate-500 dark:text-gray-300">
-              Belum ada langganan tercatat. Tambahkan langganan rutinmu di form sebelah kiri.
+              No subscriptions yet. Add your recurring services on the left.
             </div>
           ) : (
             <div className="space-y-3">
@@ -361,10 +374,10 @@ export function SubscriptionVaultView({
                 const isSimulatedOff = simulatedCanceledIds.includes(sub.id);
                 const dueLabel =
                   sub.days_until_due < 0
-                    ? `Lewat ${Math.abs(sub.days_until_due)} hari`
+                    ? `Overdue ${Math.abs(sub.days_until_due)}d`
                     : sub.days_until_due === 0
-                      ? "Jatuh tempo hari ini"
-                      : `${sub.days_until_due} hari lagi`;
+                      ? "Due today"
+                      : `In ${sub.days_until_due}d`;
 
                 const dueClass =
                   sub.days_until_due <= 3
@@ -388,21 +401,37 @@ export function SubscriptionVaultView({
                       <div className="space-y-1">
                         <div className="flex flex-wrap items-center gap-2">
                           <h4 className="text-base font-bold text-slate-800 dark:text-gray-100">{sub.name}</h4>
-                          <span className="rounded-full bg-slate-100 dark:bg-zinc-700 px-2.5 py-0.5 text-xs font-medium text-slate-700 dark:text-gray-200">
-                            {sub.category}
-                          </span>
+                          {(() => {
+                            const catColor = categoryColors[sub.category] || "#74788d";
+                            return (
+                              <span
+                                className="inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-xs font-medium text-slate-800 dark:text-gray-100"
+                                style={{
+                                  backgroundColor: `${catColor}18`,
+                                  borderColor: `${catColor}45`,
+                                }}
+                              >
+                                <span
+                                  className="h-2 w-2 shrink-0 rounded-full"
+                                  style={{ backgroundColor: catColor }}
+                                  aria-hidden="true"
+                                />
+                                {sub.category}
+                              </span>
+                            );
+                          })()}
                           <span
                             className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
                               sub.active ? dueClass : "bg-slate-200 text-slate-600 dark:bg-zinc-600 dark:text-gray-300"
                             }`}
                           >
-                            {sub.active ? dueLabel : "Dijeda"}
+                            {sub.active ? dueLabel : "Paused"}
                           </span>
                         </div>
 
                         <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-gray-300">
                           <CalendarClock className="h-3.5 w-3.5" />
-                          Jatuh tempo: {formatDateId(sub.next_due_date)} • Siklus:{" "}
+                          Next due: {formatDateId(sub.next_due_date)} • Cycle:{" "}
                           {CYCLE_LABELS[sub.billing_cycle]}
                         </p>
                         {sub.notes && <p className="text-xs text-slate-500 dark:text-gray-300">{sub.notes}</p>}
@@ -416,7 +445,7 @@ export function SubscriptionVaultView({
                           </span>
                         </p>
                         <p className="font-mono text-xs font-semibold text-violet-600 dark:text-violet-300">
-                          Akumulasi: {formatRupiah(sub.annual_cost)}/thn
+                          Annualized: {formatRupiah(sub.annual_cost)}/yr
                         </p>
                       </div>
                     </div>
@@ -430,11 +459,11 @@ export function SubscriptionVaultView({
                             onChange={() => toggleSimulation(sub.id)}
                             className="h-4 w-4 rounded border-[#e9e9ef] dark:border-zinc-600 text-violet-500 dark:text-violet-300 focus:ring-violet-500"
                           />
-                          Simulasi Berhenti (hitung hemat tahunan)
+                          Simulate Cancel (calculate annual savings)
                         </label>
                       ) : (
                         <span className="text-xs text-violet-100/90">
-                          Tidak dihitung dalam pengeluaran tahunan aktif
+                          Excluded from active annual spend
                         </span>
                       )}
 
@@ -447,12 +476,12 @@ export function SubscriptionVaultView({
                           {sub.active ? (
                             <>
                               <PauseCircle className="h-3.5 w-3.5 text-amber-600" />
-                              Jeda
+                              Pause
                             </>
                           ) : (
                             <>
                               <PlayCircle className="h-3.5 w-3.5 text-violet-500 dark:text-violet-300" />
-                              Aktifkan
+                              Resume
                             </>
                           )}
                         </button>
@@ -462,7 +491,7 @@ export function SubscriptionVaultView({
                           className="inline-flex items-center gap-1 rounded-lg border border-red-200 px-2.5 py-1 text-xs font-semibold text-red-600 hover:bg-red-50 dark:border-red-500/30 dark:text-red-300 dark:hover:bg-red-500/15"
                         >
                           <Trash2 className="h-3.5 w-3.5" />
-                          Hapus
+                          Delete
                         </button>
                       </div>
                     </div>

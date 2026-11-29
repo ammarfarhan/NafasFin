@@ -39,6 +39,35 @@ def _ensure_user_id_column(conn: sqlite3.Connection, table: str) -> None:
         conn.execute(f"ALTER TABLE {table} ADD COLUMN user_id TEXT")
 
 
+def _migrate_subscriptions_cycle_check(conn: sqlite3.Connection) -> None:
+    """Perluas CHECK constraint billing_cycle pada tabel subscriptions lama jika belum mendukung siklus baru."""
+    row = conn.execute(
+        "SELECT sql FROM sqlite_master WHERE type='table' AND name='subscriptions'"
+    ).fetchone()
+    if row is None or "'bimonthly'" in (row["sql"] or ""):
+        return
+    conn.executescript(
+        """
+        CREATE TABLE subscriptions_new (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT,
+            name TEXT NOT NULL,
+            category TEXT NOT NULL,
+            cost INTEGER NOT NULL CHECK (cost >= 0),
+            billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly')),
+            next_due_date TEXT NOT NULL,
+            active INTEGER NOT NULL DEFAULT 1,
+            notes TEXT NOT NULL DEFAULT '',
+            created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+        );
+        INSERT INTO subscriptions_new (id, user_id, name, category, cost, billing_cycle, next_due_date, active, notes, created_at)
+        SELECT id, user_id, name, category, cost, billing_cycle, next_due_date, active, notes, created_at FROM subscriptions;
+        DROP TABLE subscriptions;
+        ALTER TABLE subscriptions_new RENAME TO subscriptions;
+        """
+    )
+
+
 def init_db(seed_if_empty: bool = True) -> None:
     """Create tables if they do not exist and optionally seed sample data."""
     with get_connection() as conn:
@@ -83,18 +112,39 @@ def init_db(seed_if_empty: bool = True) -> None:
                 name TEXT NOT NULL,
                 category TEXT NOT NULL,
                 cost INTEGER NOT NULL CHECK (cost >= 0),
-                billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('weekly', 'monthly', 'yearly')),
+                billing_cycle TEXT NOT NULL CHECK (billing_cycle IN ('monthly', 'bimonthly', 'quarterly', 'semiannual', 'yearly')),
                 next_due_date TEXT NOT NULL,
                 active INTEGER NOT NULL DEFAULT 1,
                 notes TEXT NOT NULL DEFAULT '',
                 created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
             );
+
+            CREATE TABLE IF NOT EXISTS categories (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                user_id TEXT NOT NULL,
+                name TEXT NOT NULL,
+                kind TEXT NOT NULL CHECK (kind IN ('expense', 'subscription')),
+                color TEXT NOT NULL DEFAULT '#5156be',
+                created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                UNIQUE(user_id, kind, name)
+            );
+
+            CREATE TABLE IF NOT EXISTS ai_settings (
+                user_id TEXT PRIMARY KEY,
+                provider TEXT NOT NULL DEFAULT 'openai',
+                base_url TEXT NOT NULL DEFAULT 'https://api.openai.com/v1',
+                model TEXT NOT NULL DEFAULT 'gpt-4o-mini',
+                api_key TEXT NOT NULL DEFAULT '',
+                updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+            );
             """
         )
         _ensure_user_id_column(conn, "expenses")
         _ensure_user_id_column(conn, "subscriptions")
+        _migrate_subscriptions_cycle_check(conn)
         conn.execute("CREATE INDEX IF NOT EXISTS idx_expenses_user ON expenses(user_id)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_subscriptions_user ON subscriptions(user_id)")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_categories_user ON categories(user_id, kind)")
 
         settings_row = conn.execute("SELECT id FROM settings WHERE id = 1").fetchone()
         if settings_row is None:
@@ -131,6 +181,36 @@ def claim_legacy_data(user_id: str) -> None:
                 (user_id, legacy["monthly_budget"], legacy["daily_budget"]),
             )
         conn.execute("INSERT INTO meta (key, value) VALUES ('legacy_claimed', ?)", (user_id,))
+
+
+DEFAULT_CATEGORIES: list[tuple[str, str, str]] = [
+    ("Makan & Minum", "expense", "#5156be"),
+    ("Kopi & Nongkrong", "expense", "#2ab57d"),
+    ("Belanja Harian", "expense", "#4ba6ef"),
+    ("Transportasi", "expense", "#ffbf53"),
+    ("Tagihan & Pulsa", "expense", "#fd625e"),
+    ("Hiburan", "expense", "#7176cf"),
+    ("Lainnya", "expense", "#74788d"),
+    ("Musik & Hiburan", "subscription", "#5156be"),
+    ("Streaming Video", "subscription", "#fd625e"),
+    ("Cloud & Produktivitas", "subscription", "#4ba6ef"),
+    ("Desain & Tools", "subscription", "#2ab57d"),
+    ("AI & Edukasi", "subscription", "#ffbf53"),
+    ("Olahraga & Gaya Hidup", "subscription", "#7176cf"),
+    ("Lainnya", "subscription", "#74788d"),
+]
+
+
+def ensure_default_categories(conn: sqlite3.Connection, user_id: str) -> None:
+    """Seed default expense & subscription categories for a user if they have none yet."""
+    count = conn.execute(
+        "SELECT COUNT(*) AS c FROM categories WHERE user_id = ?", (user_id,)
+    ).fetchone()["c"]
+    if count == 0:
+        conn.executemany(
+            "INSERT OR IGNORE INTO categories (user_id, name, kind, color) VALUES (?, ?, ?, ?)",
+            [(user_id, name, kind, color) for name, kind, color in DEFAULT_CATEGORIES],
+        )
 
 
 def reset_to_seed_data(user_id: str) -> None:
